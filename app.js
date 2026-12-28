@@ -172,6 +172,11 @@ async function sync() {
   }
   draw();
 }
+const tabs = ["All", "Due", "Unrevised", "A", "B", "C"];
+const unrevised = (r) => r.revisions.length === 0;
+const oldest = (a, b) =>
+  (a.first_attempt || "z").localeCompare(b.first_attempt || "z") ||
+  a.lc_number - b.lc_number;
 function draw() {
   nav.innerHTML =
     "<small>" +
@@ -206,10 +211,10 @@ function draw() {
 <form class=row><input id=command placeholder="Revised #1 as A" required><button>Run ↵</button></form>
 <p><small>Try “Add #1 Two Sum easy”, “Revised #1 as C” or “Show due”. Commands open a preview.</small></p>
 <details><summary>Activity · last 30 weeks</summary>${heat(rows)}</details>
-<div class=row style="margin-top:24px"><h3>Problem library</h3><nav>${["All", "Due", "A", "B", "C"].map((v) => btn(v, v, filter === v ? "cta" : "")).join("")}</nav></div>
+<div class=row style="margin-top:24px"><h3>Problem library</h3><nav>${tabs.map((v) => btn(v, v === "Unrevised" ? "Unrevised (" + rows.filter(unrevised).length + ")" : v, filter === v ? "cta" : "")).join("")}</nav></div>
 <input id=search placeholder="Search by title or number" value="${esc(query)}"><section id=list></section>
 <nav class=tools>${btn("refresh", "Sync") + (!demo ? btn("password", "Change password") : "") + btn("notify", "Daily reminders") + btn("excel", "Export Excel") + btn("backup", "Backup JSON") + btn("restore", "Import / restore")}</nav><input hidden type=file accept=".json,.xlsx"><p><small>— Ungraded · A · Independent (${intervals.A} days) &nbsp; B · With hints (${intervals.B} days) &nbsp; C · Relearn (${intervals.C} days). Each interval starts on the review date.</small></p>`;
-  for (let f of ["All", "Due", "A", "B", "C"])
+  for (let f of tabs)
     click(f, () => {
       filter = f;
       draw();
@@ -266,7 +271,7 @@ function draw() {
       if (r) return review(r, m[2].toUpperCase());
       throw Error("Problem not found");
     }
-    if (/^show (due|all|[abc])$/i.test(cmd)) {
+    if (/^show (due|all|unrevised|[abc])$/i.test(cmd)) {
       filter = cmd[5].toUpperCase() + cmd.slice(6).toLowerCase();
       query = "";
       return draw();
@@ -279,17 +284,29 @@ function list() {
     .filter(
       (r) =>
         (filter === "All" ||
-          (filter === "Due" ? due(r) : r.category === filter)) &&
+          (filter === "Due"
+            ? due(r)
+            : filter === "Unrevised"
+              ? unrevised(r)
+              : r.category === filter)) &&
         ("#" + r.lc_number + " " + r.title)
           .toLowerCase()
           .includes(query.toLowerCase()),
     )
-    .sort((a, b) => (a.due_date || "z").localeCompare(b.due_date || "z"));
+    .sort(
+      filter === "Due"
+        ? (a, b) => a.due_date.localeCompare(b.due_date) || oldest(a, b)
+        : oldest,
+    );
+  if (filter === "Unrevised" && !a.length && !query) {
+    $("#list").innerHTML = "<p>Every problem has been reviewed.</p>";
+    return;
+  }
   $("#list").innerHTML =
     a
       .map(
         (r, i) =>
-          `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(r.title)}</b></a><br><small>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${esc(r.due_date || "—")}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
+          `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(r.title)}</b></a><br><small>First attempt · ${r.first_attempt ? displayDate(r.first_attempt) : "Unknown"}<br>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${esc(r.due_date || "—")}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
       )
       .join("") ||
     "<p>No matching problems. Add one or import your tracker.</p>";
@@ -535,7 +552,16 @@ async function excel() {
     .filter((x) => x.legacy.Index)
     .sort((a, b) => a.legacy.Index - b.legacy.Index))
     orig.addRow(headers.map((k) => r.legacy[k]));
-  rows.forEach((r) => {
+  const queue = book.addWorksheet("Unrevised");
+  queue.addRow(["LeetCode #", "Problem", "Difficulty", "First attempt"]);
+  [...rows].sort(oldest).forEach((r) => {
+    if (unrevised(r))
+      queue.addRow([
+        r.legacy["LeetCode #"] === "N/A" ? "N/A" : r.lc_number,
+        r.title,
+        r.difficulty,
+        r.first_attempt,
+      ]);
     s.addRow(
       Object.values(clean(r)).map((v) =>
         v && typeof v === "object" ? JSON.stringify(v) : v,
@@ -545,7 +571,7 @@ async function excel() {
       h.addRow([r.lc_number, x.date, x.category, x.note, x.failed, x.label]),
     );
   });
-  for (let t of [s, h, orig]) {
+  for (let t of [s, h, orig, queue]) {
     t.views = [{ state: "frozen", ySplit: 1 }];
     t.columns.forEach((c) => (c.width = 24));
     t.getColumn(2).width = 38;
@@ -563,6 +589,7 @@ async function restore(file) {
     data = master || [];
     if (!master)
       for (let sheet of b.worksheets) {
+        if (sheet.name === "Unrevised" && b.getWorksheet("Problems")) continue;
         let keys;
         sheet.eachRow((row) => {
           let cells = Array.from({ length: row.cellCount }, (_, i) => {

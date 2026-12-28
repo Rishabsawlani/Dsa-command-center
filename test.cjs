@@ -31,10 +31,16 @@ const { chromium } = require("playwright"),
       const row = p.locator(".item").filter({ hasText: "Trapping" });
       assert.equal(await row.locator(".badge").innerText(), "—");
       assert.match(await row.innerText(), /Due —/);
+      await p.click("#Unrevised");
+      await fit();
+      assert.equal(await p.locator(".item").count(), 7);
+      assert.match(await p.locator(".item").last().innerText(), /Trapping/);
       await row.locator("button").last().click();
       assert.equal(await p.inputValue("dialog [name=category]"), "Ungraded");
       await p.selectOption("dialog [name=category]", "A");
       await p.click("dialog .cta");
+      assert.equal(await row.count(), 0);
+      await p.click("#All");
       assert.equal(await row.locator(".badge").innerText(), "A");
       await p.fill("#search", "Trapping");
       assert.match(await p.innerText("#list"), /1 reviews/);
@@ -97,6 +103,15 @@ const { chromium } = require("playwright"),
             ),
         ]);
         let buffer = require("fs").readFileSync(await download.path());
+        if (selector === "#excel") {
+          const downloaded = new (require("exceljs").Workbook)();
+          await downloaded.xlsx.load(buffer);
+          assert.equal(downloaded.getWorksheet("Unrevised").rowCount, 7);
+          assert.equal(
+            downloaded.getWorksheet("Problems").getCell("B2").value,
+            "Sample 1",
+          );
+        }
         await p.setInputFiles("[type=file]", {
           name: download.suggestedFilename(),
           mimeType: "application/octet-stream",
