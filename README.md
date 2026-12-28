@@ -12,3 +12,13 @@ Vercel builds public and serves api/remind.js. The existing Supabase project has
 ## Data
 
 The one-time import requires a matching verified email. The app preserves raw master rows in legacy. Original N/A identifiers use 1000000 plus tracker index internally. Only explicit title suffixes populate historical grades. Imported due dates remain empty. New graded reviews schedule future practice. JSON restore merges by problem number, replacing matches. Excel contains Problems, Reviews and original tracker values. Keep the original workbook for its formatting and metadata.
+
+## Daily practice
+
+Open Today’s plan to set a local goal of 1–5 distinct reviews (default 3). The client ranks overdue and due items by deadline, then unscheduled failed attempts, then other unscheduled work by oldest practice date. It skips future deadlines and problems practiced today. Previously graded unscheduled problems must have waited at least their grade interval. Recommendations alone never modify the database.
+
+Each review replaces the current grade and schedules from the chosen review date. A means a fully correct independent implementation (30 days). B means a known approach with implementation trouble (10 days). C means a partial approach or little to no implementation (7 days). B and C record the final outcome separately. Old reviews without explicit outcomes retain the previous display convention.
+
+A local calendar day counts once toward the streak for any first attempt or review, including failures. Analytics includes current and best streaks, monthly activity, grade and difficulty counts, review outcomes and common failures. Direct links use the public frontend number and slug index from https://leetcode.com/api/problems/all/ stored in slugs.json. Unknown numbers open search. Non-LeetCode entries omit the link.
+
+The changes.sql migration is already applied. dsa_change uses invoker privileges and checks the owner's previously read row before modifying it. Undo stores up to ten single-record operations in tab memory. Reloading, importing or signing out clears that history. Use backups for bulk recovery. Test logic with node practice.test.cjs and browser flows with node test.cjs after building and serving.

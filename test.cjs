@@ -9,6 +9,7 @@ const { chromium } = require("playwright"),
     for (let width of [375, 1440]) {
       let p = await b.newPage({ viewport: { width, height: 850 } });
       p.setDefaultTimeout(5000);
+      p.setDefaultNavigationTimeout(30000);
       p.on("pageerror", (e) => console.log(e.message));
       await p.goto(process.argv[2] || "http://127.0.0.1:8021");
       const fit = async () =>
@@ -21,6 +22,42 @@ const { chromium } = require("playwright"),
       await fit();
       await p.click("#demo");
       await fit();
+      assert.equal(
+        await p.getAttribute('.item a.lc[href*="two-sum/"]', "href"),
+        "https://leetcode.com/problems/two-sum/",
+      );
+      await p.click(".daily>summary");
+      await p.selectOption("#goal", "1");
+      await p.click("#pick1");
+      await p.selectOption("[name=category]", "A");
+      assert.equal(await p.isVisible("[name=outcome]"), false);
+      await p.selectOption("[name=category]", "C");
+      assert.match(await p.innerText("#meaning"), /Partial approach/);
+      await p.selectOption("[name=category]", "B");
+      assert.match(await p.innerText("#meaning"), /implementation issues/);
+      await p.selectOption("[name=outcome]", "failed");
+      const reviewed = await p.inputValue("dialog [name=date]");
+      const scheduled = new Date(Date.parse(reviewed) + 10 * 86400000)
+        .toISOString()
+        .slice(0, 10);
+      await p.click("dialog .cta");
+      assert.match(await p.innerText("#streak"), /Today/);
+      assert.match(await p.innerText(".daily"), /Goal reached/);
+      const two = p.locator(".item").filter({ hasText: "Two Sum" });
+      assert.equal(await two.locator(".badge").innerText(), "B");
+      assert.ok((await two.innerText()).includes(scheduled));
+      assert.match(await two.innerText(), /1 failed/);
+      await p.click("#Due");
+      assert.equal(await two.count(), 0);
+      await p.click("#undo");
+      await p.click("dialog .cta");
+      assert.equal(await two.count(), 1);
+      await p.click("#All");
+      await p.click("#analytics");
+      assert.match(await p.innerText("#metrics"), /Review success/);
+      await fit();
+      await p.click("#analytics");
+      await p.click(".daily>summary");
       await p.click("#add");
       assert.equal(await p.locator("dialog [name=category]").count(), 0);
       await p.click("#close");
@@ -53,16 +90,18 @@ const { chromium } = require("playwright"),
       ]) {
         await p.fill("#command", "Revised #42 as " + grade);
         await p.press("#command", "Enter");
+        if (grade !== "A") await p.selectOption("[name=outcome]", "solved");
         const date = await p.inputValue("dialog [name=date]");
         const expected = new Date(Date.parse(date) + days * 86400000)
           .toISOString()
           .slice(0, 10);
         assert.equal(
           await p.innerText("#preview"),
-          "Next review · " + expected,
+          "Grade " + grade + " · Next review · " + expected,
         );
         await p.click("dialog .cta");
         assert.ok((await row.innerText()).includes(expected));
+        assert.match(await row.innerText(), /0 failed/);
       }
       const book = new (require("exceljs").Workbook)();
       const tracker = book.addWorksheet("Practice");
@@ -145,7 +184,7 @@ const { chromium } = require("playwright"),
       });
       await p.click("dialog .cta");
       await p.fill("#search", "Trie test");
-      await p.click(".item a");
+      await p.click('.item a[href^="#"]');
       await p.waitForSelector(".timeline");
       await fit();
       assert.deepEqual(await p.locator(".timeline li b").allTextContents(), [
@@ -192,6 +231,14 @@ const { chromium } = require("playwright"),
       }
       await p.click("#All");
       assert.match(await p.locator(".item").first().innerText(), /Ordering 1/);
+      await p.fill("#search", "Trie test");
+      await p.click(".item button.link");
+      p.once("dialog", (d) => d.accept());
+      await p.click("#delete");
+      assert.equal(await p.locator(".item").count(), 0);
+      await p.click("#undo");
+      await p.click("dialog .cta");
+      assert.equal(await p.locator(".item").count(), 1);
       await p.click("#exit");
       console.log(width, "passed");
     }

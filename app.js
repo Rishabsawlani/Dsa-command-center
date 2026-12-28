@@ -1,3 +1,5 @@
+import { plan, streak } from "./practice.cjs";
+import slugs from "./slugs.json";
 import parseMaster from "./tracker.cjs";
 import { createClient } from "@supabase/supabase-js";
 import Excel from "exceljs";
@@ -88,6 +90,9 @@ function heat(data) {
   );
 }
 function login(create = false) {
+  changes.length = 0;
+  statsOpen = false;
+  planOpen = false;
   nav.innerHTML = btn("demo", "Try demo ↗", "link");
   main.innerHTML = `<section class="login"><div><aside>01 / PRACTICE &nbsp; 02 / REVISE</aside><h1>Keep your DSA<br>skills <em>sharp.</em></h1><p>Track your solves, rate your recall, and see exactly what to revisit each day.</p><article style="margin-top:36px"><div class="row"><b style="font-size:16px">Practice activity</b><small>Sample · 30 weeks</small></div>${heat()}</article></div>
 <form class="panel"><h2>${create ? "Create account" : "Welcome back"}</h2><p>${create ? "Save your practice history across devices." : "Sign in to your command center."}</p>
@@ -181,12 +186,27 @@ const newest = (a, b) =>
 const oldest = (a, b) =>
   (a.first_attempt || "z").localeCompare(b.first_attempt || "z") ||
   a.lc_number - b.lc_number;
+let renderedDate = day();
+setInterval(() => {
+  if (
+    (demo || user) &&
+    day() !== renderedDate &&
+    !modal.open &&
+    !$("#command")?.value
+  )
+    draw();
+}, 60000);
 function draw() {
+  renderedDate = day();
   nav.innerHTML =
     "<small>" +
     (demo ? "Demo · temporary" : esc(user.email)) +
     "</small>" +
+    (changes.length
+      ? btn("undo", "↶ Undo " + changes.at(-1).action.toLowerCase())
+      : "") +
     btn("exit", demo ? "Exit demo" : "Sign out", "link");
+  if (changes.length) click("undo", undo);
   click("exit", async () => {
     if (!demo) check(await db.auth.signOut({ scope: "local" }));
     user = null;
@@ -212,12 +232,13 @@ function draw() {
       ([k, v]) => "<article><small>" + k + "</small><b>" + v + "</b></article>",
     )
     .join("")}</section>
-<form class=row><input id=command placeholder="Revised #1 as A" required><button>Run ↵</button></form>
+${summary()}<form class=row><input id=command placeholder="Revised #1 as A" required><button>Run ↵</button></form>
 <p><small>Try “Add #1 Two Sum easy”, “Revised #1 as C” or “Show due”. Commands open a preview.</small></p>
-<details><summary>Activity · last 30 weeks</summary>${heat(rows)}</details>
+
 <div class=row style="margin-top:24px"><h3>Problem library</h3><nav>${tabs.map((v) => btn(v, v === "Unrevised" ? "Unrevised (" + rows.filter(unrevised).length + ")" : v, filter === v ? "cta" : "")).join("")}</nav></div>
 <input id=search placeholder="Search by title or number" value="${esc(query)}"><section id=list></section>
-<nav class=tools>${btn("refresh", "Sync") + (!demo ? btn("password", "Change password") : "") + btn("notify", "Daily reminders") + btn("excel", "Export Excel") + btn("backup", "Backup JSON") + btn("restore", "Import / restore")}</nav><input hidden type=file accept=".json,.xlsx"><p><small>— Ungraded · A · Independent (${intervals.A} days) &nbsp; B · With hints (${intervals.B} days) &nbsp; C · Relearn (${intervals.C} days). Each interval starts on the review date.</small></p>`;
+<nav class=tools>${btn("refresh", "Sync") + (!demo ? btn("password", "Change password") : "") + btn("notify", "Daily reminders") + btn("excel", "Export Excel") + btn("backup", "Backup JSON") + btn("restore", "Import / restore")}</nav><input hidden type=file accept=".json,.xlsx"><p><small>— Ungraded · A (${intervals.A} days) &nbsp; B (${intervals.B} days) &nbsp; C (${intervals.C} days). Each interval starts on the review date.</small></p>`;
+  bindSummary();
   for (let f of tabs)
     click(f, () => {
       filter = f;
@@ -326,11 +347,11 @@ function list() {
     a
       .map(
         (r, i) =>
-          `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(r.title)}</b></a><br><small>${byReview ? "Last reviewed · " + (dates.get(r) ? displayDate(dates.get(r)) : unrevised(r) ? "Never" : "Unknown") + "<br>" : ""}First attempt · ${r.first_attempt ? displayDate(r.first_attempt) : "Unknown"}<br>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${esc(r.due_date || "—")}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
+          `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(r.title)}</b></a> ${leetcode(r)}<br><small>${byReview ? "Last reviewed · " + (dates.get(r) ? displayDate(dates.get(r)) : unrevised(r) ? "Never" : "Unknown") + "<br>" : ""}First attempt · ${r.first_attempt ? displayDate(r.first_attempt) : "Unknown"}<br>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${esc(r.due_date || "—")}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
       )
       .join("") ||
     "<p>No matching problems. Add one or import your tracker.</p>";
-  for (const link of document.querySelectorAll(".item a"))
+  for (const link of document.querySelectorAll('.item a[href^="#"]'))
     link.onclick = () =>
       history.replaceState({ libraryY: window.scrollY }, "", location.href);
   a.forEach((r, i) => {
@@ -378,13 +399,20 @@ const select = (k, l, v, arr) =>
     )
     .join("") +
   "</select></label>";
+const meanings = {
+  A: "Fully correct, independently",
+  B: "Knew the approach, implementation issues",
+  C: "Partial approach or little to no implementation",
+};
 const grade = (g) =>
-  select("category", "Recall · A independent / B hint / C relearn", g, [
-    ...(g === null ? ["Ungraded"] : []),
-    "A",
-    "B",
-    "C",
-  ]);
+  `<label>Grade<select name="category">${g == null ? '<option value="Ungraded">Choose a grade</option>' : ""}${Object.entries(
+    meanings,
+  )
+    .map(
+      ([k, v]) =>
+        `<option value="${k}" ${g === k ? "selected" : ""}>${k} · ${v}</option>`,
+    )
+    .join("")}</select></label>`;
 async function save(r, old) {
   if (r.first_attempt > day())
     throw Error("First attempt must be today or earlier.");
@@ -395,21 +423,15 @@ async function save(r, old) {
     rows.some((x) => x !== old && x.lc_number === r.lc_number)
   )
     throw Error("Use a unique positive number and a title.");
-  if (demo) {
-    if (old) Object.assign(old, r);
-    else rows.push(r);
-  } else if (old) {
-    let result = check(
-      await db
-        .from("problems")
-        .update(r)
-        .eq("id", old.id)
-        .eq("revisions", JSON.stringify(old.revisions))
-        .select(),
-    );
-    if (!result.length) throw Error("Data changed. Sync and retry.");
-  } else check(await db.from("problems").insert(r));
-  await sync();
+  await change(
+    old || null,
+    old ? { ...old, ...r } : r,
+    !old
+      ? "Addition"
+      : r.revisions.length > old.revisions.length
+        ? "Review"
+        : "Edit",
+  );
 }
 function edit(r) {
   let old = rows.includes(r) ? r : null;
@@ -470,10 +492,8 @@ function edit(r) {
   if (old)
     click("delete", async () => {
       if (confirm("Delete this problem and its history?")) {
-        if (demo) rows = rows.filter((x) => x !== r);
-        else check(await db.from("problems").delete().eq("id", r.id));
+        await change(r, null, "Deletion");
         modal.close();
-        await sync();
       }
     });
 }
@@ -483,16 +503,16 @@ function review(r, g) {
     "<p>" +
       esc(r.title) +
       "</p>" +
-      grade(g || r.category) +
+      grade(g ?? null) +
+      '<small id="meaning"></small><label id="resultLabel">Final result<select name=outcome><option value="">Choose a result</option><option value="solved">Solved</option><option value="failed">Failed / incomplete</option></select></label>' +
       field("date", "Reviewed on", day(), "date") +
       "<label>Notes<textarea name=notes></textarea></label><p id=preview></p>",
     async (f) => {
+      if (f.category === "A") f.outcome = "independent";
+      f.failed = f.outcome === "failed";
       if (f.category === "Ungraded")
         throw Error("Choose a grade for this new review.");
-      if (
-        f.date > day() ||
-        f.date < (r.revisions.at(-1)?.date || r.first_attempt)
-      )
+      if (f.date > day() || f.date < (latestReview(r) || r.first_attempt))
         throw Error("Check the review date.");
       await save(
         {
@@ -506,13 +526,27 @@ function review(r, g) {
     },
     "Log review",
   );
+  const outcome = $("dialog [name=outcome]"),
+    rating = $("dialog [name=category]");
+  rating.onchange = () => {
+    const value = rating.value;
+    const ask = value === "B" || value === "C";
+    $("#meaning").textContent = meanings[value] || "";
+    $("#resultLabel").hidden = !ask;
+    outcome.required = ask;
+    outcome.value = value === "A" ? "solved" : "";
+  };
+  rating.onchange();
   function calculate() {
     let f = new FormData($("dialog form")),
       grade = f.get("category");
     return grade === "Ungraded" ? "Choose a grade" : next(f.get("date"), grade);
   }
   $("dialog form").onchange = () =>
-    ($("#preview").textContent = "Next review · " + calculate());
+    ($("#preview").textContent =
+      rating.value === "Ungraded"
+        ? "Choose a grade to see the next date."
+        : "Grade " + rating.value + " · Next review · " + calculate());
   $("dialog form").onchange();
 }
 
@@ -552,7 +586,15 @@ async function excel() {
     s = book.addWorksheet("Problems"),
     h = book.addWorksheet("Reviews");
   s.addRow(Object.keys(clean({})));
-  h.addRow(["Number", "Date", "Category", "Notes", "Failed", "Outcome"]);
+  h.addRow([
+    "Number",
+    "Date",
+    "Category",
+    "Notes",
+    "Failed",
+    "Outcome",
+    "Review method",
+  ]);
   const orig = book.addWorksheet("Original tracker");
   const headers = [
     "Index",
@@ -588,7 +630,15 @@ async function excel() {
       ),
     );
     attempts(r).forEach((x) =>
-      h.addRow([r.lc_number, x.date, x.category, x.note, x.failed, x.label]),
+      h.addRow([
+        r.lc_number,
+        x.date,
+        x.category,
+        x.note,
+        x.failed,
+        x.label,
+        x.outcome,
+      ]),
     );
   });
   for (let t of [s, h, orig, queue]) {
@@ -718,6 +768,7 @@ async function restore(file) {
             { onConflict: "user_id,lc_number" },
           ),
         );
+      changes.length = 0;
       await sync();
       note("Imported " + data.length + " problems");
     },
@@ -764,6 +815,181 @@ async function notifications() {
     active ? "Disable" : "Enable",
   );
 }
+const changes = [];
+async function writeProblem(before, after) {
+  if (demo) {
+    const index = before
+      ? rows.findIndex((x) => x.lc_number === before.lc_number)
+      : -1;
+    if (
+      before &&
+      (index < 0 || JSON.stringify(rows[index]) !== JSON.stringify(before))
+    )
+      throw Error("Problem has changed.");
+    if (
+      after &&
+      rows.some((x, i) => i !== index && x.lc_number === after.lc_number)
+    )
+      throw Error("Problem number in use.");
+    if (!after) rows.splice(index, 1);
+    else if (!before) rows.push(after);
+    else rows[index] = after;
+    return after;
+  }
+  if (!before)
+    return check(await db.from("problems").insert(after).select().single());
+  const result = check(
+    await db.rpc("dsa_change", { expected: before, replacement: after }),
+  );
+  if (!result.length)
+    throw Error(
+      "This problem changed on another device. Sync before trying again.",
+    );
+  return after ? result[0] : null;
+}
+async function change(before, after, action) {
+  const owner = user?.id || "demo";
+  const saved = await writeProblem(before, after);
+  if (owner !== (user?.id || "demo")) return;
+  changes.push({ before, after: saved, action });
+  if (changes.length > 10) changes.shift();
+  if (location.hash.startsWith("#problem/") && saved)
+    history.replaceState(null, "", "#problem/" + saved.lc_number);
+  await sync();
+  note(action + " saved · Undo available above");
+}
+function undo() {
+  const entry = changes.at(-1);
+  if (!entry) return;
+  const { before, after, action } = entry;
+  popup(
+    "Undo " + action.toLowerCase() + "?",
+    `<p>${esc((before || after).title)}</p><p>${before ? (after ? "Restore the previous grade, review history and problem details." : "Restore this problem and its history.") : "Remove this newly added problem."}</p><small>Up to 10 changes in this tab. Reloading, signing out or importing clears undo history.</small>`,
+    async () => {
+      if (entry !== changes.at(-1)) throw Error("Undo history changed.");
+      await writeProblem(after, before);
+      changes.pop();
+      if (location.hash.startsWith("#problem/") && before)
+        history.replaceState(null, "", "#problem/" + before.lc_number);
+      await sync();
+      note("Change undone");
+    },
+    "Undo " + action.toLowerCase(),
+  );
+}
+
+function leetcode(r) {
+  if (r.legacy?.["LeetCode #"] === "N/A") return "";
+  const slug = slugs[r.lc_number];
+  const url = slug
+    ? "problems/" + slug + "/"
+    : "problemset/?search=" + encodeURIComponent(r.lc_number);
+  return `<a class="lc" href="https://leetcode.com/${url}" target="_blank" rel="noopener noreferrer">${slug ? "LeetCode" : "Search LeetCode"} ↗</a>`;
+}
+function goalKey() {
+  return "dsa-goal-" + (demo ? "demo" : user.id);
+}
+function goal() {
+  return [1, 2, 3, 4, 5].includes(+localStorage.getItem(goalKey()))
+    ? +localStorage.getItem(goalKey())
+    : 3;
+}
+let planOpen = false,
+  statsOpen = false;
+function summary() {
+  const today = day(),
+    s = streak(rows, today, shift),
+    target = goal();
+  const { picks, done } = plan(rows, today, target, attempts, next);
+  return `<div class="pulse"><span id="streak"><em>🔥 ${s.current}-day streak</em> · ${s.active ? "Today ✓" : "Practice today"}</span><button class="link" id="analytics" aria-expanded="${statsOpen}">Analytics ${statsOpen ? "−" : "+"}</button></div>
+ <section id="metrics" ${statsOpen ? "" : "hidden"}>${statsOpen ? analytics(s) : ""}</section>
+ <details class="daily" ${planOpen ? "open" : ""}><summary>Today’s plan <span>${done} / ${target} reviewed</span></summary>
+ <div class="row"><label>Daily goal <select id="goal">${[1, 2, 3, 4, 5].map((n) => `<option ${n === target ? "selected" : ""}>${n}</option>`).join("")}</select></label><small>Counts distinct problems reviewed today</small></div>
+ ${picks.map(({ r, reason, date }) => `<div class="pick"><div><a href="#problem/${r.lc_number}">${esc(r.title)}</a><br><small>${reason} · ${displayDate(date)}</small> ${leetcode(r)}</div>${btn("pick" + r.lc_number, "Review")}</div>`).join("") || "<p>" + (done >= target ? "Goal reached. Your next plan starts tomorrow." : "No more eligible problems today.") + "</p>"}
+ <details><summary>Why these problems?</summary><p>First, due problems by earliest deadline. Then unscheduled problems whose last review failed. Remaining spots go to the oldest first attempts or last reviews. We skip future deadlines, today’s practice and graded reviews still inside their 30/10/7-day interval. Saving a review updates its grade and deadline.</p></details></details>`;
+}
+function bindSummary() {
+  const panel = $(".daily");
+  panel.ontoggle = () => {
+    if (panel.isConnected) planOpen = panel.open;
+  };
+  $("#goal").onchange = (e) => {
+    localStorage.setItem(goalKey(), e.target.value);
+    planOpen = true;
+    draw();
+  };
+  for (const el of panel.querySelectorAll("button[id^=pick]"))
+    click(el.id, () =>
+      review(rows.find((r) => r.lc_number === Number(el.id.slice(4)))),
+    );
+  click("analytics", () => {
+    statsOpen = !statsOpen;
+    $("#metrics").hidden = !statsOpen;
+    $("#analytics").setAttribute("aria-expanded", String(statsOpen));
+    $("#analytics").textContent = statsOpen ? "Analytics −" : "Analytics +";
+    if (statsOpen)
+      $("#metrics").innerHTML = analytics(streak(rows, day(), shift));
+  });
+}
+function analytics(s) {
+  const records = rows.map((r) => ({ r, events: attempts(r) }));
+  const events = records.flatMap((x) => x.events),
+    reviewed = records.filter((x) => x.events.length).length;
+  const first = rows.filter((r) => typeof r.solved_independently === "boolean");
+  const rate = (n, d) =>
+    d ? Math.round((100 * n) / d) + "% (" + n + "/" + d + ")" : "—";
+  const metrics = [
+    ["Reviewed problems", reviewed],
+    ["Unrevised", rows.length - reviewed],
+    ["Best streak", s.best + " days"],
+    [
+      "Independent first solves",
+      rate(first.filter((r) => r.solved_independently).length, first.length),
+    ],
+    [
+      "Review success",
+      rate(events.filter((e) => !e.failed).length, events.length),
+    ],
+    [
+      "C → B → A",
+      records.filter(
+        ({ events }) =>
+          events.reduce(
+            (i, x) => (i < 3 && x.category === "CBA"[i] ? i + 1 : i),
+            0,
+          ) === 3,
+      ).length,
+    ],
+  ];
+  const frequent = records
+    .map(({ r, events }) => ({ r, n: events.filter((x) => x.failed).length }))
+    .filter((x) => x.n)
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 5);
+  const months = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date();
+    d.setDate(1);
+    d.setMonth(d.getMonth() - 5 + i);
+    const key = day(d).slice(0, 7);
+    return [
+      d.toLocaleDateString("en", { month: "short" }),
+      rows.filter((r) => r.first_attempt?.startsWith(key)).length,
+      events.filter((x) => String(x.date).startsWith(key)).length,
+    ];
+  });
+  const max = Math.max(1, ...months.map(([, a, b]) => a + b));
+  return `<article><div class="stats">${metrics.map(([k, v]) => `<div><small>${k}</small><strong>${v}</strong></div>`).join("")}</div>
+ <p>${["Easy", "Medium", "Hard"].map((k) => k + " " + rows.filter((r) => r.difficulty === k).length).join(" · ")}<br>${["A", "B", "C", null].map((k) => (k || "Ungraded") + " " + rows.filter((r) => r.category === k).length).join(" · ")}</p>
+ <h3>Monthly practice</h3><small><em>New problems</em> / <span class="blue">Reviews</span></small>
+ ${months.map(([month, a, b]) => `<div class="month">${month}<span><i style="width:${(100 * a) / max}%"></i><i style="width:${(100 * b) / max}%"></i></span><small>${a} / ${b}</small></div>`).join("")}
+ <h3>Most failed reviews</h3>${frequent.map(({ r, n }) => `<div class="pick"><a href="#problem/${r.lc_number}">${esc(r.title)}</a><small>${n} failed</small></div>`).join("") || "<p>No failed reviews recorded.</p>"}
+ <p>${Object.entries(meanings)
+   .map(([k, v]) => k + " · " + v)
+   .join("<br>")}</p>
+ <p><small>A new problem or any review counts once per calendar day. C → B → A counts problems with all three grades logged in that order.</small></p>
+ <details><summary>Activity · last 30 weeks</summary>${heat(rows)}</details></article>`;
+}
+
 safe(async () => {
   let session = check(await db.auth.getSession()).session;
   if (session) await start(session.user);
@@ -812,7 +1038,7 @@ function problemPage(r) {
   main.innerHTML = `<section class="problem"><a class="back" href="#library">← Problem library</a>
  <div class="row"><aside>${code} · ${esc(r.difficulty)}</aside><span class="badge ${esc(r.category)}">${r.category ? "Grade " + esc(r.category) : "Ungraded"}</span></div>
  <h2 tabindex="-1">${esc(r.title)}</h2>
- <div class="row"><p>Next review · ${displayDate(r.due_date)}</p><nav>${btn("modify", "Edit") + btn("log", "Log review", "cta")}</nav></div>
+ <div class="row"><p>Next review · ${displayDate(r.due_date)}</p><nav>${leetcode(r)}${btn("modify", "Edit") + btn("log", "Log review", "cta")}</nav></div>
  <div class="grid">${[
    ["Reviews", events.length],
    ["Successful", events.length - failed],
@@ -825,7 +1051,7 @@ function problemPage(r) {
    .join("")}</div>
  ${r.legacy.notes ? "<article><h3>Notes</h3><p>" + esc(r.legacy.notes) + "</p></article>" : ""}
  <article class="timeline"><h3>Practice history</h3>
- <ol>${[{ label: "First attempt", date: r.first_attempt, note: r.solved_independently == null ? "" : r.solved_independently ? "Solved independently" : "Solved with help" }, ...events].map((x, i) => `<li class="${i ? (x.failed ? "miss" : "pass") : "start"}"><div class="row"><b>${x.label}</b><time>${displayDate(x.date)}</time></div>${x.category ? "<small>Grade " + esc(x.category) + "</small>" : ""}${x.note ? "<p>" + esc(x.note) + "</p>" : ""}</li>`).join("")}</ol>
+ <ol>${[{ label: "First attempt", date: r.first_attempt, note: r.solved_independently == null ? "" : r.solved_independently ? "Solved independently" : "Solved with help" }, ...events].map((x, i) => `<li class="${i ? (x.failed ? "miss" : "pass") : "start"}"><div class="row"><b>${x.label}</b><time>${displayDate(x.date)}</time></div>${x.category ? "<small>" + (x.outcome === "hint" ? "With hints · " : x.outcome === "independent" ? "Independent · " : "") + "Grade " + esc(x.category) + "</small>" : ""}${x.note ? "<p>" + esc(x.note) + "</p>" : ""}</li>`).join("")}</ol>
  ${events.length ? "" : "<p>Log your first review to choose a grade.</p>"}</article></section>`;
   click("modify", () => edit(r));
   click("log", () => review(r));

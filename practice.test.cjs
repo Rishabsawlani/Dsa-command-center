@@ -1,0 +1,60 @@
+const assert = require("node:assert/strict");
+const { plan, streak } = require("./practice.cjs");
+const shift = (d, n) =>
+  new Date(Date.parse(d) + 86400000 * n).toISOString().slice(0, 10);
+const today = "2026-01-02";
+const practice = [
+  {
+    first_attempt: "2025-12-30",
+    revisions: [{ date: "2025-12-31", failed: true }, { date: "2025-12-31" }],
+  },
+  { first_attempt: "2026-01-01", revisions: [] },
+];
+assert.deepEqual(streak(practice, today, shift), {
+  active: false,
+  current: 3,
+  best: 3,
+});
+practice[1].revisions.push({ date: today, failed: true });
+assert.deepEqual(streak(practice, today, shift), {
+  active: true,
+  current: 4,
+  best: 4,
+});
+assert.deepEqual(streak(practice, "2026-01-04", shift), {
+  active: false,
+  current: 0,
+  best: 4,
+});
+assert.deepEqual(
+  streak([{ first_attempt: today, revisions: [] }], today, shift),
+  { active: true, current: 1, best: 1 },
+);
+const rows = [
+  { due_date: "2026-01-03" },
+  { due_date: today },
+  { due_date: "2025-12-31" },
+  { revisions: [{ date: "2025-12-01", failed: true }] },
+  { first_attempt: "2025-05-01" },
+  { first_attempt: today },
+  { category: "A", revisions: [{ date: "2025-12-27" }] },
+  { revisions: [{ date: today }, { date: today }] },
+].map((r, i) => ({
+  lc_number: i,
+  first_attempt: "2025-08-01",
+  revisions: [],
+  ...r,
+}));
+const result = plan(
+  rows,
+  today,
+  5,
+  (r) => r.revisions,
+  (d) => shift(d, 30),
+);
+assert.equal(result.done, 1);
+assert.deepEqual(
+  result.picks.map((x) => x.r.lc_number),
+  [2, 1, 3, 4],
+);
+console.log("Streak and plan checks passed");
