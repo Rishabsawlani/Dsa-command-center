@@ -259,3 +259,95 @@ dialog output {
     gap: 7px;
   }
 }
+.item {
+  position: relative;
+}
+.item a,
+.back {
+  color: inherit;
+  text-decoration: none;
+}
+.item a:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.item button {
+  position: relative;
+  z-index: 1;
+}
+.item:hover a,
+.back {
+  color: var(--green);
+}
+.problem {
+  max-width: 810px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.back {
+  display: inline-block;
+  margin-bottom: 32px;
+}
+.problem h2 {
+  font-size: clamp(28px, 4vw, 45px);
+  outline: none;
+}
+.problem article + article.timeline {
+  margin-top: 18px;
+}
+.problem p {
+  white-space: pre-wrap;
+}
+.problem .grid article:nth-child(2),
+.pass b {
+  color: var(--green);
+}
+.problem .grid article:nth-child(3),
+.miss b {
+  color: #ffa49c;
+}
+.timeline ol {
+  list-style: none;
+  padding: 0;
+  margin: 25px 0 0 6px;
+}
+.timeline li {
+  position: relative;
+  padding: 0 0 26px 22px;
+  border-left: 1px solid #384147;
+}
+.timeline li:last-child {
+  border-color: transparent;
+  padding-bottom: 0;
+}
+.timeline li:before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 6px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #abb9cd;
+  box-shadow: 0 0 0 4px #12171c;
+}
+.timeline .pass:before {
+  background: var(--green);
+}
+.timeline .miss:before {
+  background: #ffa49c;
+}
+.timeline b {
+  font-size: 16px;
+}
+.timeline time {
+  color: #acb6bf;
+  font-size: 14px;
+}
+.timeline .row {
+  gap: 3px 12px;
+}
+.timeline p {
+  margin: 4px 0 0;
+}

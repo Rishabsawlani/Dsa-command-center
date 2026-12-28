@@ -192,6 +192,12 @@ function draw() {
     query = "";
     login();
   });
+  const route = location.hash.match(/^#problem\/(\d+)$/);
+  if (route) {
+    const r = rows.find((x) => x.lc_number === Number(route[1]));
+    if (r) return problemPage(r);
+    history.replaceState(null, "", "#library");
+  }
   main.innerHTML = `<aside>${day()} / ${demo ? "SAMPLE DATA" : "CLOUD SYNC"}</aside><div class=row><h2>Practice dashboard</h2>${btn("add", "＋ Add problem", "cta")}</div>
 <section class=grid>${[
     ["Problems", rows.length],
@@ -288,10 +294,13 @@ function list() {
     a
       .map(
         (r, i) =>
-          `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(r.title)}</b><br><small>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${esc(r.due_date || "—")}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
+          `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(r.title)}</b></a><br><small>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${esc(r.due_date || "—")}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
       )
       .join("") ||
     "<p>No matching problems. Add one or import your tracker.</p>";
+  for (const link of document.querySelectorAll(".item a"))
+    link.onclick = () =>
+      history.replaceState({ libraryY: window.scrollY }, "", location.href);
   a.forEach((r, i) => {
     click("e" + i, () => edit(r));
     click("r" + i, () => review(r));
@@ -403,11 +412,7 @@ function edit(r) {
       "<label>Notes<textarea name=notes>" +
       esc(r.legacy?.notes) +
       "</textarea></label>" +
-      (old
-        ? "<details><summary>History & original data</summary><pre>" +
-          esc(JSON.stringify([r.revisions, r.legacy], null, 2)) +
-          "</pre></details><button type=button id=delete>Delete problem</button>"
-        : ""),
+      (old ? "<button type=button id=delete>Delete problem</button>" : ""),
     async (f) => {
       let { result, notes, ...data } = f;
       await save(
@@ -522,7 +527,7 @@ async function excel() {
     s = book.addWorksheet("Problems"),
     h = book.addWorksheet("Reviews");
   s.addRow(Object.keys(clean({})));
-  h.addRow(["Number", "Date", "Category", "Notes", "Failed"]);
+  h.addRow(["Number", "Date", "Category", "Notes", "Failed", "Outcome"]);
   const orig = book.addWorksheet("Original tracker");
   const headers = [
     "Index",
@@ -548,14 +553,8 @@ async function excel() {
         v && typeof v === "object" ? JSON.stringify(v) : v,
       ),
     );
-    r.revisions.forEach((x) =>
-      h.addRow([
-        r.lc_number,
-        x.date,
-        x.category,
-        x.notes,
-        x.failed ?? x.category === "C",
-      ]),
+    attempts(r).forEach((x) =>
+      h.addRow([r.lc_number, x.date, x.category, x.note, x.failed, x.label]),
     );
   });
   for (let t of [s, h, orig]) {
@@ -739,4 +738,72 @@ safe(async () => {
 })();
 window.addEventListener("focus", () => {
   if (user && !modal.open && !$("#command")?.value) safe(sync)();
+});
+
+function attempts(r) {
+  let failures = 0,
+    successes = 0;
+  return [...r.revisions]
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    .map((x) => {
+      const failed = x.failed ?? x.category === "C";
+      const label = failed
+        ? "Failed revision " + ++failures
+        : "Successful revision " + ++successes;
+      const note =
+        typeof x.failed === "boolean" &&
+        /^(Failed )?Revision \d+$/i.test(x.notes)
+          ? ""
+          : x.notes;
+      return { ...x, failed, label, note };
+    });
+}
+function displayDate(date) {
+  if (!date) return "Unscheduled";
+  const d = new Date(date + "T12:00");
+  return isNaN(d)
+    ? "Unknown date"
+    : d.toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+}
+function problemPage(r) {
+  const events = attempts(r),
+    failed = events.filter((x) => x.failed).length;
+  const code =
+    r.legacy["LeetCode #"] === "N/A"
+      ? "Tracker " + esc(r.legacy.Index)
+      : "LeetCode #" + r.lc_number;
+  main.innerHTML = `<section class="problem"><a class="back" href="#library">← Problem library</a>
+ <div class="row"><aside>${code} · ${esc(r.difficulty)}</aside><span class="badge ${esc(r.category)}">${r.category ? "Grade " + esc(r.category) : "Ungraded"}</span></div>
+ <h2 tabindex="-1">${esc(r.title)}</h2>
+ <div class="row"><p>Next review · ${displayDate(r.due_date)}</p><nav>${btn("modify", "Edit") + btn("log", "Log review", "cta")}</nav></div>
+ <div class="grid">${[
+   ["Reviews", events.length],
+   ["Successful", events.length - failed],
+   ["Failed", failed],
+ ]
+   .map(
+     ([label, n]) =>
+       "<article><small>" + label + "</small><b>" + n + "</b></article>",
+   )
+   .join("")}</div>
+ ${r.legacy.notes ? "<article><h3>Notes</h3><p>" + esc(r.legacy.notes) + "</p></article>" : ""}
+ <article class="timeline"><h3>Practice history</h3>
+ <ol>${[{ label: "First attempt", date: r.first_attempt, note: r.solved_independently == null ? "" : r.solved_independently ? "Solved independently" : "Solved with help" }, ...events].map((x, i) => `<li class="${i ? (x.failed ? "miss" : "pass") : "start"}"><div class="row"><b>${x.label}</b><time>${displayDate(x.date)}</time></div>${x.category ? "<small>Grade " + esc(x.category) + "</small>" : ""}${x.note ? "<p>" + esc(x.note) + "</p>" : ""}</li>`).join("")}</ol>
+ ${events.length ? "" : "<p>Log your first review to choose a grade.</p>"}</article></section>`;
+  click("modify", () => edit(r));
+  click("log", () => review(r));
+}
+window.addEventListener("hashchange", () => {
+  if (!demo && !user) return;
+  if (modal.open) modal.close();
+  draw();
+  if (location.hash.startsWith("#problem/")) {
+    window.scrollTo(0, 0);
+    $(".problem h2")?.focus();
+  } else if (history.state?.libraryY != null)
+    window.scrollTo(0, history.state.libraryY);
 });

@@ -86,6 +86,46 @@ const { chromium } = require("playwright"),
         assert.match(await p.innerText("dialog"), /161 problems/);
         await p.click("dialog .cta");
       }
+      const sample = {
+        lc_number: 208,
+        title: "Trie test",
+        difficulty: "Medium",
+        category: "A",
+        legacy: {},
+        first_attempt: "2026-05-09",
+        solved_independently: false,
+        due_date: null,
+        revisions: ["11-24", "11-28", "12-06", "12-19", "12-27"].map(
+          (d, i) => ({
+            date: "2026-" + d,
+            failed: i < 4,
+            notes: i < 4 ? "Failed Revision " + ((i % 2) + 1) : "Revision 1",
+          }),
+        ),
+      };
+      await p.setInputFiles("[type=file]", {
+        name: "example.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify([sample])),
+      });
+      await p.click("dialog .cta");
+      await p.fill("#search", "Trie test");
+      await p.click(".item a");
+      await p.waitForSelector(".timeline");
+      await fit();
+      assert.deepEqual(await p.locator(".timeline li b").allTextContents(), [
+        "First attempt",
+        "Failed revision 1",
+        "Failed revision 2",
+        "Failed revision 3",
+        "Failed revision 4",
+        "Successful revision 1",
+      ]);
+      await p.click("#log");
+      await p.click("#close");
+      await p.goBack();
+      await p.waitForSelector("#search");
+      assert.equal(await p.inputValue("#search"), "Trie test");
       await p.click("#exit");
       console.log(width, "passed");
     }
