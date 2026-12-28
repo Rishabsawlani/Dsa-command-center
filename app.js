@@ -279,7 +279,19 @@ function draw() {
     throw Error("Try one of the command formats shown below the input.");
   });
 }
+function latestReview(r) {
+  return r.revisions.reduce(
+    (latest, x) =>
+      typeof x.date === "string" && x.date > latest ? x.date : latest,
+    "",
+  );
+}
 function list() {
+  const byReview = ["A", "B", "C"].includes(filter);
+  const dates = new Map(rows.map((r) => [r, latestReview(r)]));
+  const leastRecentlyReviewed = (a, b) =>
+    (dates.get(a) || "z").localeCompare(dates.get(b) || "z") || oldest(a, b);
+
   let a = rows
     .filter(
       (r) =>
@@ -296,7 +308,9 @@ function list() {
     .sort(
       filter === "Due"
         ? (a, b) => a.due_date.localeCompare(b.due_date) || oldest(a, b)
-        : oldest,
+        : byReview
+          ? leastRecentlyReviewed
+          : oldest,
     );
   if (filter === "Unrevised" && !a.length && !query) {
     $("#list").innerHTML = "<p>Every problem has been reviewed.</p>";
@@ -306,7 +320,7 @@ function list() {
     a
       .map(
         (r, i) =>
-          `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(r.title)}</b></a><br><small>First attempt · ${r.first_attempt ? displayDate(r.first_attempt) : "Unknown"}<br>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${esc(r.due_date || "—")}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
+          `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(r.title)}</b></a><br><small>${byReview ? "Last reviewed · " + (dates.get(r) ? displayDate(dates.get(r)) : unrevised(r) ? "Never" : "Unknown") + "<br>" : ""}First attempt · ${r.first_attempt ? displayDate(r.first_attempt) : "Unknown"}<br>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${esc(r.due_date || "—")}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
       )
       .join("") ||
     "<p>No matching problems. Add one or import your tracker.</p>";

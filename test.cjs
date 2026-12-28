@@ -161,6 +161,37 @@ const { chromium } = require("playwright"),
       await p.goBack();
       await p.waitForSelector("#search");
       assert.equal(await p.inputValue("#search"), "Trie test");
+      const fixtures = ["A", "B", "C"].flatMap((category, i) =>
+        [0, 1].map((j) => ({
+          ...sample,
+          category,
+          lc_number: 3000 + i * 2 + j,
+          title: "Ordering " + j,
+          first_attempt: j ? "2025-02-01" : "2025-01-01",
+          revisions: j
+            ? [{ date: "2025-03-10" }]
+            : [{ date: "2025-04-15", failed: true }, { date: "2025-01-20" }],
+        })),
+      );
+      await p.setInputFiles("[type=file]", {
+        name: "dates.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(fixtures)),
+      });
+      await p.click("dialog .cta");
+      await p.fill("#search", "Ordering");
+      for (const grade of ["A", "B", "C"]) {
+        await p.click("#" + grade);
+        const items = p.locator(".item");
+        assert.equal(await items.count(), 2);
+        assert.match(await items.first().innerText(), /Ordering 1/);
+        assert.match(
+          await items.last().innerText(),
+          /Last reviewed · 15 Apr 2025/,
+        );
+      }
+      await p.click("#All");
+      assert.match(await p.locator(".item").first().innerText(), /Ordering 0/);
       await p.click("#exit");
       console.log(width, "passed");
     }
