@@ -203,7 +203,7 @@ function draw() {
     )
     .join("")}</section>
 <form class=row><input id=command placeholder="Revised #1 as A" required><button>Run ↵</button></form>
-<p><small>Try “Add #1 Two Sum easy B”, “Revised #1 as C” or “Show due”. Commands open a preview.</small></p>
+<p><small>Try “Add #1 Two Sum easy”, “Revised #1 as C” or “Show due”. Commands open a preview.</small></p>
 <details><summary>Activity · last 30 weeks</summary>${heat(rows)}</details>
 <div class=row style="margin-top:24px"><h3>Problem library</h3><nav>${["All", "Due", "A", "B", "C"].map((v) => btn(v, v, filter === v ? "cta" : "")).join("")}</nav></div>
 <input id=search placeholder="Search by title or number" value="${esc(query)}"><section id=list></section>
@@ -249,14 +249,13 @@ function draw() {
   $("form").onsubmit = safe(() => {
     let cmd = $("#command").value.trim(),
       m = cmd.match(
-        /^(?:add|solved|log)\s+(?:lc\s*)?#?(\d+)\s+(.+?)\s+(easy|medium|hard)\s+([abc])$/i,
+        /^(?:add|solved|log)\s+(?:lc\s*)?#?(\d+)\s+(.+?)\s+(easy|medium|hard)$/i,
       );
     if (m)
       return edit({
         lc_number: +m[1],
         title: m[2],
         difficulty: m[3][0].toUpperCase() + m[3].slice(1).toLowerCase(),
-        category: m[4].toUpperCase(),
       });
     m = cmd.match(
       /^(?:reviewed?|revised?|solved)\s+(?:lc\s*)?#?(\d+)\s+(?:as\s+)?([abc])$/i,
@@ -388,7 +387,7 @@ function edit(r) {
         r.first_attempt || day(),
         "date",
       ) +
-      grade(r.category) +
+      (old && r.revisions.length ? grade(r.category) : "") +
       select(
         "result",
         "First solve",
@@ -416,10 +415,11 @@ function edit(r) {
           ...data,
           lc_number: +data.lc_number,
           solved_independently: result === "Independent",
-          category: data.category === "Ungraded" ? null : data.category,
-          due_date: old
-            ? data.due_date || null
-            : next(data.first_attempt, data.category, 0),
+          category:
+            data.category === "Ungraded"
+              ? null
+              : (data.category ?? old?.category ?? null),
+          due_date: old ? data.due_date || null : null,
           legacy: {
             ...r.legacy,
             notes,
