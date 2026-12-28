@@ -30,13 +30,8 @@ const shift = (s, n) => {
   d.setDate(d.getDate() + n);
   return day(d);
 };
-const next = (date, g, n) =>
-  shift(
-    date,
-    { A: [7, 14, 30, 60, 90], B: [3, 7, 14, 30, 45], C: [1, 2, 3, 5, 7] }[g][
-      Math.min(n, 4)
-    ],
-  );
+const intervals = { A: 30, B: 10, C: 7 };
+const next = (date, grade) => shift(date, intervals[grade]);
 const due = (r) => r.due_date && r.due_date <= day();
 const check = (r) => {
   if (r.error) throw r.error;
@@ -213,7 +208,7 @@ function draw() {
 <details><summary>Activity · last 30 weeks</summary>${heat(rows)}</details>
 <div class=row style="margin-top:24px"><h3>Problem library</h3><nav>${["All", "Due", "A", "B", "C"].map((v) => btn(v, v, filter === v ? "cta" : "")).join("")}</nav></div>
 <input id=search placeholder="Search by title or number" value="${esc(query)}"><section id=list></section>
-<nav class=tools>${btn("refresh", "Sync") + (!demo ? btn("password", "Change password") : "") + btn("notify", "Daily reminders") + btn("excel", "Export Excel") + btn("backup", "Backup JSON") + btn("restore", "Import / restore")}</nav><input hidden type=file accept=".json,.xlsx"><p><small>— Ungraded · A · Independent (7 days) &nbsp; B · With hints (3 days) &nbsp; C · Relearn (1 day). Intervals increase with consecutive reviews at the same grade.</small></p>`;
+<nav class=tools>${btn("refresh", "Sync") + (!demo ? btn("password", "Change password") : "") + btn("notify", "Daily reminders") + btn("excel", "Export Excel") + btn("backup", "Backup JSON") + btn("restore", "Import / restore")}</nav><input hidden type=file accept=".json,.xlsx"><p><small>— Ungraded · A · Independent (${intervals.A} days) &nbsp; B · With hints (${intervals.B} days) &nbsp; C · Relearn (${intervals.C} days). Each interval starts on the review date.</small></p>`;
   for (let f of ["All", "Due", "A", "B", "C"])
     click(f, () => {
       filter = f;
@@ -476,15 +471,8 @@ function review(r, g) {
   );
   function calculate() {
     let f = new FormData($("dialog form")),
-      grade = f.get("category"),
-      n = 0;
-    for (let x of [...r.revisions].reverse()) {
-      if (x.category !== grade) break;
-      n++;
-    }
-    return grade === "Ungraded"
-      ? "Choose a grade"
-      : next(f.get("date"), grade, n);
+      grade = f.get("category");
+    return grade === "Ungraded" ? "Choose a grade" : next(f.get("date"), grade);
   }
   $("dialog form").onchange = () =>
     ($("#preview").textContent = "Next review · " + calculate());
@@ -633,9 +621,7 @@ async function restore(file) {
             due_date:
               raw.due_date ||
               get(/due date|next revision/i) ||
-              (last && /^[ABC]$/.test(category)
-                ? next(last, category, revisions.length)
-                : null),
+              (last && /^[ABC]$/.test(category) ? next(last, category) : null),
             legacy: raw,
             revisions,
           });

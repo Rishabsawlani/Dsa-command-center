@@ -38,6 +38,26 @@ const { chromium } = require("playwright"),
       assert.equal(await row.locator(".badge").innerText(), "A");
       await p.fill("#search", "Trapping");
       assert.match(await p.innerText("#list"), /1 reviews/);
+      for (const [grade, days] of [
+        ["A", 30],
+        ["B", 10],
+        ["B", 10],
+        ["C", 7],
+        ["C", 7],
+      ]) {
+        await p.fill("#command", "Revised #42 as " + grade);
+        await p.press("#command", "Enter");
+        const date = await p.inputValue("dialog [name=date]");
+        const expected = new Date(Date.parse(date) + days * 86400000)
+          .toISOString()
+          .slice(0, 10);
+        assert.equal(
+          await p.innerText("#preview"),
+          "Next review · " + expected,
+        );
+        await p.click("dialog .cta");
+        assert.ok((await row.innerText()).includes(expected));
+      }
       const book = new (require("exceljs").Workbook)();
       const tracker = book.addWorksheet("Practice");
       tracker.addRow([
