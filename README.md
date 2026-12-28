@@ -22,3 +22,9 @@ Each review replaces the current grade and schedules from the chosen review date
 A local calendar day counts once toward the streak for any first attempt or review, including failures. Analytics includes current and best streaks, monthly activity, grade and difficulty counts, review outcomes and common failures. Direct links use the public frontend number and slug index from https://leetcode.com/api/problems/all/ stored in slugs.json. Unknown numbers open search. Non-LeetCode entries omit the link.
 
 The changes.sql migration is already applied. dsa_change uses invoker privileges and checks the owner's previously read row before modifying it. Undo stores up to ten single-record operations in tab memory. Reloading, importing or signing out clears that history. Use backups for bulk recovery. Test logic with node practice.test.cjs and browser flows with node test.cjs after building and serving.
+
+## Topics and activity
+
+The #topics route joins local practice records to the public LeetCode problemsetQuestionListV2 tag catalogue (catalog.json maps problem numbers to indices in tags). Title matches handle common unnumbered problems and intervals. Tags describe possible approaches. Counts overlap between topics. Counts of reviewed problems include any attempt. Success and failure percentages divide outcomes by all review attempts in that topic. No tracker data goes to LeetCode for classification. Run node topics.test.cjs for aggregation tests.
+
+Under Analytics, Activity shows 30 Monday-based weeks at a time. Select any day for first attempts and individual reviews. The arrows browse earlier or later weeks and Today returns to the current date.

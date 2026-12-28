@@ -1,3 +1,4 @@
+import { groupTopics, summarize } from "./topics.cjs";
 import { plan, streak } from "./practice.cjs";
 import slugs from "./slugs.json";
 import parseMaster from "./tracker.cjs";
@@ -90,6 +91,10 @@ function heat(data) {
   );
 }
 function login(create = false) {
+  $("#sideMenu")?.remove();
+  topicSearch = selectedTopic = selectedDay = "";
+  fromTopics = calendarOpen = false;
+  calendarOffset = 0;
   changes.length = 0;
   statsOpen = false;
   planOpen = false;
@@ -216,12 +221,18 @@ function draw() {
     query = "";
     login();
   });
+  sideMenu();
+  if (location.hash === "#topics") {
+    fromTopics = false;
+    return topicPage();
+  }
   const route = location.hash.match(/^#problem\/(\d+)$/);
   if (route) {
     const r = rows.find((x) => x.lc_number === Number(route[1]));
     if (r) return problemPage(r);
     history.replaceState(null, "", "#library");
   }
+  fromTopics = false;
   main.innerHTML = `<aside>${day()} / ${demo ? "SAMPLE DATA" : "CLOUD SYNC"}</aside><div class=row><h2>Practice dashboard</h2>${btn("add", "＋ Add problem", "cta")}</div>
 <section class=grid>${[
     ["Problems", rows.length],
@@ -922,6 +933,7 @@ function summary() {
  <details><summary>Why these problems?</summary><p>First, due problems by earliest deadline. Then unscheduled problems whose last review failed. Remaining spots go to the oldest first attempts or last reviews. We skip future deadlines, today’s practice and graded reviews still inside their 30/10/7-day interval. Saving a review updates its grade and deadline.</p></details></details>`;
 }
 function bindSummary() {
+  bindCalendar();
   const panel = $(".daily");
   panel.ontoggle = () => {
     if (panel.isConnected) planOpen = panel.open;
@@ -942,6 +954,7 @@ function bindSummary() {
     $("#analytics").textContent = statsOpen ? "Analytics −" : "Analytics +";
     if (statsOpen)
       $("#metrics").innerHTML = analytics(streak(rows, day(), shift));
+    if (statsOpen) bindCalendar();
   });
 }
 function analytics(s) {
@@ -1000,7 +1013,227 @@ function analytics(s) {
    .map(([k, v]) => k + " · " + v)
    .join("<br>")}</p>
  <p><small>A new problem or any review counts once per calendar day. C → B → A counts problems with all three grades logged in that order.</small></p>
- <details><summary>Activity · last 30 weeks</summary>${heat(rows)}</details></article>`;
+ <details id="calendar" ${calendarOpen ? "open" : ""}></details></article>`;
+}
+
+let topicSearch = "",
+  topicSort = "Problems",
+  selectedTopic = "",
+  topicFilter = "All",
+  calendarOffset = 0,
+  selectedDay = "",
+  calendarOpen = false,
+  fromTopics = false;
+function sideMenu() {
+  let menu = $("#sideMenu");
+  if (!menu) {
+    menu = document.createElement("nav");
+    menu.setAttribute("aria-label", "Pages");
+    menu.id = "sideMenu";
+    main.before(menu);
+  }
+  menu.innerHTML = `<a href="#library" aria-label="Practice dashboard" title="Practice dashboard"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Home</a><a href="#topics" aria-label="Topic overview" title="Topic overview"><svg viewBox="0 0 24 24"><path d="M3 21V3m0 18h19M8 17v-5m5 5V5m5 12V9"/></svg>Topics</a>`;
+  menu
+    .querySelector(
+      location.hash === "#topics" ? '[href="#topics"]' : '[href="#library"]',
+    )
+    .setAttribute("aria-current", "page");
+}
+const percent = (num, total) =>
+  total ? Math.round((num * 100) / total) + "%" : "—";
+function topicPage() {
+  const groups = groupTopics(rows, attempts),
+    overall = summarize(rows, attempts);
+  main.innerHTML = `<section class="topics"><aside>Practice / Topics</aside><h2>Topic overview</h2>
+ <p>Explore your problems by data structure and approach. Each problem counts once overall and once in every matching topic.</p>
+ <div class="grid">${[
+   ["Problems", overall.total],
+   ["Revised", overall.reviewed],
+   ["Unrevised", overall.unrevised],
+ ]
+   .map(([k, n]) => `<article><small>${k}</small><b>${n}</b></article>`)
+   .join("")}</div>
+ <div class="topicTools"><input type="search" id="topicSearch" aria-label="Find a topic" placeholder="Find a topic, e.g. sliding window" value="${esc(topicSearch)}"><select id="topicSort" aria-label="Sort topics">${["Problems", "Unrevised", "Most failures", "Lowest success", "Name"].map((x) => `<option ${x === topicSort ? "selected" : ""}>${x}</option>`).join("")}</select></div>
+ <div id="topicResults"></div><p><small>Based on LeetCode tags and title matches. Topics indicate relevant techniques, not verified mastery. Rates use review attempts only. A dash means no reviews yet.</small></p></section>`;
+  function render() {
+    const sorters = {
+      Problems: (a, b) => b.total - a.total,
+      Unrevised: (a, b) => b.unrevised - a.unrevised,
+      "Most failures": (a, b) => b.failures - a.failures,
+      "Lowest success": (a, b) =>
+        (a.reviews ? a.success / a.reviews : 2) -
+        (b.reviews ? b.success / b.reviews : 2),
+      Name: () => 0,
+    };
+    const visible = groups
+      .filter((t) =>
+        t.name.toLowerCase().includes(topicSearch.trim().toLowerCase()),
+      )
+      .sort((a, b) => sorters[topicSort](a, b) || a.name.localeCompare(b.name));
+    $("#topicResults").innerHTML =
+      ["Data structures", "Approaches", "Other"]
+        .map((kind) => {
+          const subset = visible.filter((t) => t.kind === kind);
+          return subset.length
+            ? `<h3>${kind} <small>${subset.length}</small></h3><div class="topicCards">${subset
+                .map(
+                  (
+                    t,
+                  ) => `<button class="topicCard" data-topic="${esc(t.name)}" aria-expanded="${selectedTopic === t.name}"><span class="row"><strong>${esc(t.name)}</strong><small>${t.total} problem${t.total === 1 ? "" : "s"}</small></span>
+    <span class="track"><i style="width:${percent(t.reviewed, t.total)}"></i></span>
+    <span class="row"><small>${t.reviewed} revised</small><small>${t.unrevised} unrevised</small></span>
+    <span class="results"><span>${t.reviews}<small>Reviews</small></span><span><em>${t.success} · ${percent(t.success, t.reviews)}</em><small>Successful</small></span><span class="bad">${t.failures} · ${percent(t.failures, t.reviews)}<small>Failed</small></span></span></button>${selectedTopic === t.name ? '<article id="topicDetail"></article>' : ""}`,
+                )
+                .join("")}</div>`
+            : "";
+        })
+        .join("") || "<p>No matching topics yet.</p>";
+    for (const el of document.querySelectorAll("[data-topic]"))
+      el.onclick = () => {
+        selectedTopic =
+          selectedTopic === el.dataset.topic ? "" : el.dataset.topic;
+        topicFilter = "All";
+        render();
+        $("#topicDetail")?.scrollIntoView({ block: "nearest" });
+      };
+    const t = visible.find((t) => t.name === selectedTopic);
+    if (t) detail(t);
+  }
+  function detail(t) {
+    const matches = t.list
+      .filter(
+        (r) =>
+          topicFilter === "All" ||
+          (topicFilter === "Revised"
+            ? !unrevised(r)
+            : topicFilter === "Unrevised"
+              ? unrevised(r)
+              : attempts(r).some((x) => x.failed)),
+      )
+      .sort(oldest);
+    $("#topicDetail").innerHTML =
+      `<div class="row"><h3>${esc(t.name)}</h3>${btn("closeTopic", "Close", "link")}</div><nav>${["All", "Revised", "Unrevised", "With failures"].map((x) => `<button data-kind="${x}" class="${x === topicFilter ? "cta" : ""}">${x}</button>`).join("")}</nav>
+   <div class="topicList">${matches.map((r) => `<div class="pick"><div><a href="#problem/${r.lc_number}">${esc(r.title)}</a> ${leetcode(r)}<br><small>${r.revisions.length} reviews · ${attempts(r).filter((x) => x.failed).length} failed · ${latestReview(r) ? "Last reviewed " + displayDate(latestReview(r)) : "First attempt " + displayDate(r.first_attempt)}</small></div>${btn("topicReview" + r.lc_number, "Review")}</div>`).join("") || "<p>No problems in this group.</p>"}</div>`;
+    click("closeTopic", () => {
+      selectedTopic = "";
+      render();
+    });
+    for (const el of document.querySelectorAll("[data-kind]"))
+      el.onclick = () => {
+        topicFilter = el.dataset.kind;
+        detail(t);
+      };
+    for (const r of matches)
+      click("topicReview" + r.lc_number, () => review(r));
+    for (const link of document.querySelectorAll('.topicList a[href^="#"]'))
+      link.onclick = () => {
+        fromTopics = true;
+        history.replaceState({ libraryY: window.scrollY }, "", location.href);
+      };
+  }
+  $("#topicSearch").oninput = (e) => {
+    topicSearch = e.target.value;
+    render();
+  };
+  $("#topicSort").onchange = (e) => {
+    topicSort = e.target.value;
+    render();
+  };
+  render();
+}
+const palette = ["#252e34", "#294f38", "#44884b", "#76bd52", "#b0f76b"];
+function bindCalendar() {
+  const root = $("#calendar");
+  if (!root) return;
+
+  const entries = new Map();
+  function add(date, r, label) {
+    if (!date || date > day()) return;
+    if (!entries.has(date)) entries.set(date, []);
+    entries.get(date).push({ r, label });
+  }
+  for (const r of rows) {
+    add(r.first_attempt, r, "First attempt");
+    for (const event of attempts(r))
+      add(
+        event.date,
+        r,
+        event.label + (event.category ? " · " + event.category : ""),
+      );
+  }
+  const monday = shift(
+    day(),
+    -((new Date().getDay() + 6) % 7) - calendarOffset * 210,
+  );
+  const start = shift(monday, -203);
+  const end = calendarOffset ? shift(monday, 6) : day();
+  const dates = Array.from({ length: 210 }, (_, i) => shift(start, i));
+  const count = (d) => entries.get(d)?.length || 0;
+  const months = dates
+    .filter((d, i) => i % 7 === 0)
+    .map((d, i) =>
+      i === 0 || d.slice(5, 7) !== dates[(i - 1) * 7].slice(5, 7)
+        ? `<span style="grid-column:${i + 1}">${new Date(d + "T12:00").toLocaleDateString("en", { month: "short" })}</span>`
+        : "",
+    )
+    .join("");
+  if (!selectedDay || selectedDay < start || selectedDay > end)
+    selectedDay = dates.filter(count).at(-1) || end;
+  const describe = (d) =>
+    new Date(d + "T12:00").toLocaleDateString("en", { weekday: "short" }) +
+    " " +
+    displayDate(d) +
+    " · " +
+    count(d) +
+    " activit" +
+    (count(d) === 1 ? "y" : "ies");
+  root.innerHTML = `<summary>Activity · ${calendarOffset ? "Earlier weeks" : "Last 30 weeks"}</summary>
+ <div class="row range"><small>${displayDate(start)} – ${displayDate(end)}</small><nav><button id="earlier" aria-label="Previous 30 weeks">←</button><button id="now">Today</button><button id="later" aria-label="Next 30 weeks" ${calendarOffset ? "" : "disabled"}>→</button></nav></div>
+ <div class="calWrap"><div class="weekdays" aria-hidden="true"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span>Sun</span></div><div class="calScroll"><div class="calMonths">${months}</div><div class="calDays">${dates.map((d) => (d > end ? "<span></span>" : `<button data-day="${d}" title="${describe(d)}" aria-label="${describe(d)}" style="background:${palette[Math.min(4, count(d))]}"></button>`)).join("")}</div></div></div>
+ <div class="row calKey"><small id="dayPeek"></small><small>Less ${palette.map((c) => `<i style="background:${c}"></i>`).join("")} More</small></div>
+ <div id="dayDetail" aria-live="polite"></div>`;
+  function pick(d) {
+    selectedDay = d;
+    for (const cell of root.querySelectorAll("[data-day]"))
+      cell.setAttribute("aria-pressed", String(cell.dataset.day === d));
+    $("#dayPeek").textContent = describe(d);
+    $("#dayDetail").innerHTML =
+      `<strong>${displayDate(d)}</strong>` +
+      (entries
+        .get(d)
+        ?.map(
+          ({ r, label }) =>
+            `<div class="pick"><a href="#problem/${r.lc_number}">${esc(r.title)}</a><small>${esc(label)}</small></div>`,
+        )
+        .join("") || "<p>No practice recorded on this date.</p>");
+  }
+  for (const el of root.querySelectorAll("[data-day]")) {
+    el.onclick = () => pick(el.dataset.day);
+    el.onmouseenter = el.onfocus = () =>
+      ($("#dayPeek").textContent = describe(el.dataset.day));
+    el.onmouseleave = el.onblur = () =>
+      ($("#dayPeek").textContent = describe(selectedDay));
+  }
+  pick(selectedDay);
+  function move(offset, today = false) {
+    calendarOffset = offset;
+    selectedDay = today ? day() : "";
+    bindCalendar();
+  }
+  click("earlier", () => move(calendarOffset + 1));
+  click("later", () => move(Math.max(0, calendarOffset - 1)));
+  click("now", () => move(0, true));
+  const scroll = () => {
+    const el = $(".calScroll");
+    if (el) el.scrollLeft = el.scrollWidth;
+  };
+  if (root.open) scroll();
+  root.ontoggle = () => {
+    if (root.isConnected) {
+      calendarOpen = root.open;
+      if (root.open) scroll();
+    }
+  };
 }
 
 safe(async () => {
@@ -1048,7 +1281,7 @@ function problemPage(r) {
     r.legacy["LeetCode #"] === "N/A"
       ? "Tracker " + esc(r.legacy.Index)
       : "LeetCode #" + r.lc_number;
-  main.innerHTML = `<section class="problem"><a class="back" href="#library">← Problem library</a>
+  main.innerHTML = `<section class="problem"><a class="back" href="${fromTopics ? "#topics" : "#library"}">← ${fromTopics ? "Topics" : "Problem library"}</a>
  <div class="row"><aside>${code} · ${esc(r.difficulty)}</aside><span class="badge ${esc(r.category)}">${r.category ? "Grade " + esc(r.category) : "Ungraded"}</span></div>
  <h2 tabindex="-1">${esc(r.title)}</h2>
  <div class="row"><p>Next review · ${displayDate(r.due_date)}</p><nav>${leetcode(r)}${btn("modify", "Edit") + btn("log", "Log review", "cta")}</nav></div>
@@ -1076,6 +1309,8 @@ window.addEventListener("hashchange", () => {
   if (location.hash.startsWith("#problem/")) {
     window.scrollTo(0, 0);
     $(".problem h2")?.focus();
-  } else if (history.state?.libraryY != null)
+  } else if (location.hash === "#topics" && history.state?.libraryY == null)
+    window.scrollTo(0, 0);
+  else if (history.state?.libraryY != null)
     window.scrollTo(0, history.state.libraryY);
 });

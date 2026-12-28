@@ -47,6 +47,30 @@ const { chromium } = require("playwright"),
       assert.equal(await two.locator(".badge").innerText(), "B");
       assert.ok((await two.innerText()).includes(scheduled));
       assert.match(await two.innerText(), /1 failed/);
+      await p.click("#analytics");
+      await p.click("#calendar summary");
+      await p.click("#earlier");
+      await p.click("#now");
+      await p.click('[data-day="' + reviewed + '"]');
+      assert.match(await p.innerText("#dayDetail"), /Failed revision 1/);
+      await fit();
+      await p.click("#analytics");
+      await p.click('#sideMenu a[href="#topics"]');
+      await p.waitForSelector(".topicCard");
+      await fit();
+      await p.fill("#topicSearch", "Array");
+      const tag = p.locator('[data-topic="Array"]');
+      assert.match(await tag.innerText(), /100%/);
+      await tag.click();
+      await p.click('[data-kind="With failures"]');
+      assert.match(await p.innerText(".topicList"), /Two Sum/);
+      await fit();
+      await p.click("#topicReview1");
+      await p.click("#close");
+      await p.click('.topicList a[href="#problem/1"]');
+      await p.click(".back");
+      await p.waitForSelector("#topicDetail");
+      await p.click('#sideMenu a[href="#library"]');
       await p.click("#Due");
       assert.equal(
         await p.locator("#dueNow .item").filter({ hasText: "Two Sum" }).count(),
