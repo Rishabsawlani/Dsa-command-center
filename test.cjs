@@ -191,7 +191,7 @@ const { chromium } = require("playwright"),
         );
       }
       await p.click("#All");
-      assert.match(await p.locator(".item").first().innerText(), /Ordering 0/);
+      assert.match(await p.locator(".item").first().innerText(), /Ordering 1/);
       await p.click("#exit");
       console.log(width, "passed");
     }

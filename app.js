@@ -174,6 +174,10 @@ async function sync() {
 }
 const tabs = ["All", "Due", "Unrevised", "A", "B", "C"];
 const unrevised = (r) => r.revisions.length === 0;
+const newest = (a, b) =>
+  (b.first_attempt || "").localeCompare(a.first_attempt || "") ||
+  (b.created_at || "").localeCompare(a.created_at || "") ||
+  b.lc_number - a.lc_number;
 const oldest = (a, b) =>
   (a.first_attempt || "z").localeCompare(b.first_attempt || "z") ||
   a.lc_number - b.lc_number;
@@ -310,7 +314,9 @@ function list() {
         ? (a, b) => a.due_date.localeCompare(b.due_date) || oldest(a, b)
         : byReview
           ? leastRecentlyReviewed
-          : oldest,
+          : filter === "All"
+            ? newest
+            : oldest,
     );
   if (filter === "Unrevised" && !a.length && !query) {
     $("#list").innerHTML = "<p>Every problem has been reviewed.</p>";
