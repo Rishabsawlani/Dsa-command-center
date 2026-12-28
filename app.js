@@ -322,7 +322,7 @@ function list() {
       (r) =>
         (filter === "All" ||
           (filter === "Due"
-            ? due(r)
+            ? Boolean(r.due_date)
             : filter === "Unrevised"
               ? unrevised(r)
               : r.category === filter)) &&
@@ -343,14 +343,18 @@ function list() {
     $("#list").innerHTML = "<p>Every problem has been reviewed.</p>";
     return;
   }
-  $("#list").innerHTML =
-    a
-      .map(
-        (r, i) =>
-          `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(r.title)}</b></a> ${leetcode(r)}<br><small>${byReview ? "Last reviewed · " + (dates.get(r) ? displayDate(dates.get(r)) : unrevised(r) ? "Never" : "Unknown") + "<br>" : ""}First attempt · ${r.first_attempt ? displayDate(r.first_attempt) : "Unknown"}<br>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${esc(r.due_date || "—")}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
-      )
-      .join("") ||
-    "<p>No matching problems. Add one or import your tracker.</p>";
+  const items = a.map(
+    (r, i) =>
+      `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(r.title)}</b></a> ${leetcode(r)}<br><small>${byReview ? "Last reviewed · " + (dates.get(r) ? displayDate(dates.get(r)) : unrevised(r) ? "Never" : "Unknown") + "<br>" : ""}First attempt · ${r.first_attempt ? displayDate(r.first_attempt) : "Unknown"}<br>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${esc(r.due_date || "—")}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
+  );
+  if (filter === "Due") {
+    const n = a.filter(due).length;
+    $("#list").innerHTML =
+      `<section id="dueNow"><h3>Due now · ${n}</h3>${items.slice(0, n).join("") || "<p>Nothing due right now.</p>"}</section><section id="upcoming"><h3>Upcoming · ${items.length - n}</h3>${items.slice(n).join("") || "<p>No upcoming reviews.</p>"}</section>`;
+  } else
+    $("#list").innerHTML =
+      items.join("") ||
+      "<p>No matching problems. Add one or import your tracker.</p>";
   for (const link of document.querySelectorAll('.item a[href^="#"]'))
     link.onclick = () =>
       history.replaceState({ libraryY: window.scrollY }, "", location.href);
@@ -404,8 +408,8 @@ const meanings = {
   B: "Knew the approach, implementation issues",
   C: "Partial approach or little to no implementation",
 };
-const grade = (g) =>
-  `<label>Grade<select name="category">${g == null ? '<option value="Ungraded">Choose a grade</option>' : ""}${Object.entries(
+const grade = (g, label = "Grade") =>
+  `<label>${label}<select name="category">${g == null ? '<option value="Ungraded">Choose a grade</option>' : ""}${Object.entries(
     meanings,
   )
     .map(
@@ -503,12 +507,18 @@ function review(r, g) {
     "<p>" +
       esc(r.title) +
       "</p>" +
-      grade(g ?? null) +
+      (r.category
+        ? `<small>Previous grade · ${esc(r.category)}${r.category === "C" ? " · Solved it? Choose A or B." : ""}</small>`
+        : "") +
+      grade(g ?? null, "This attempt") +
       '<small id="meaning"></small><label id="resultLabel">Final result<select name=outcome><option value="">Choose a result</option><option value="solved">Solved</option><option value="failed">Failed / incomplete</option></select></label>' +
       field("date", "Reviewed on", day(), "date") +
       "<label>Notes<textarea name=notes></textarea></label><p id=preview></p>",
     async (f) => {
       if (f.category === "A") f.outcome = "independent";
+      if (f.category === "C") f.outcome = "failed";
+      if (f.category === "B" && !["solved", "failed"].includes(f.outcome))
+        throw Error("Choose the result for B.");
       f.failed = f.outcome === "failed";
       if (f.category === "Ungraded")
         throw Error("Choose a grade for this new review.");
@@ -530,11 +540,14 @@ function review(r, g) {
     rating = $("dialog [name=category]");
   rating.onchange = () => {
     const value = rating.value;
-    const ask = value === "B" || value === "C";
-    $("#meaning").textContent = meanings[value] || "";
+    const ask = value === "B";
+    $("#meaning").textContent =
+      value === "C"
+        ? meanings.C + " · Failed attempt. If solved, choose A or B."
+        : meanings[value] || "";
     $("#resultLabel").hidden = !ask;
     outcome.required = ask;
-    outcome.value = value === "A" ? "solved" : "";
+    outcome.value = value === "A" ? "solved" : value === "C" ? "failed" : "";
   };
   rating.onchange();
   function calculate() {

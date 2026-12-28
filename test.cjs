@@ -48,10 +48,17 @@ const { chromium } = require("playwright"),
       assert.ok((await two.innerText()).includes(scheduled));
       assert.match(await two.innerText(), /1 failed/);
       await p.click("#Due");
-      assert.equal(await two.count(), 0);
+      assert.equal(
+        await p.locator("#dueNow .item").filter({ hasText: "Two Sum" }).count(),
+        0,
+      );
+      assert.ok((await p.innerText("#upcoming")).includes(scheduled));
       await p.click("#undo");
       await p.click("dialog .cta");
-      assert.equal(await two.count(), 1);
+      assert.equal(
+        await p.locator("#dueNow .item").filter({ hasText: "Two Sum" }).count(),
+        1,
+      );
       await p.click("#All");
       await p.click("#analytics");
       assert.match(await p.innerText("#metrics"), /Review success/);
@@ -81,16 +88,24 @@ const { chromium } = require("playwright"),
       assert.equal(await row.locator(".badge").innerText(), "A");
       await p.fill("#search", "Trapping");
       assert.match(await p.innerText("#list"), /1 reviews/);
+      let failures = 0;
       for (const [grade, days] of [
         ["A", 30],
         ["B", 10],
         ["B", 10],
         ["C", 7],
         ["C", 7],
+        ["B", 10],
+        ["C", 7],
+        ["A", 30],
       ]) {
         await p.fill("#command", "Revised #42 as " + grade);
         await p.press("#command", "Enter");
-        if (grade !== "A") await p.selectOption("[name=outcome]", "solved");
+        if (grade === "C") {
+          failures++;
+          assert.equal(await p.isVisible("[name=outcome]"), false);
+        }
+        if (grade === "B") await p.selectOption("[name=outcome]", "solved");
         const date = await p.inputValue("dialog [name=date]");
         const expected = new Date(Date.parse(date) + days * 86400000)
           .toISOString()
@@ -101,7 +116,8 @@ const { chromium } = require("playwright"),
         );
         await p.click("dialog .cta");
         assert.ok((await row.innerText()).includes(expected));
-        assert.match(await row.innerText(), /0 failed/);
+        assert.ok((await row.innerText()).includes(failures + " failed"));
+        assert.equal(await row.locator(".badge").innerText(), grade);
       }
       const book = new (require("exceljs").Workbook)();
       const tracker = book.addWorksheet("Practice");
