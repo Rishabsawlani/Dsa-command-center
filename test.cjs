@@ -36,6 +36,7 @@ const { chromium } = require("playwright"),
       await p.selectOption("[name=category]", "B");
       assert.match(await p.innerText("#meaning"), /implementation issues/);
       await p.selectOption("[name=outcome]", "failed");
+      await p.selectOption("[name=mistake]", "Implementation");
       const reviewed = await p.inputValue("dialog [name=date]");
       const scheduled = new Date(Date.parse(reviewed) + 10 * 86400000)
         .toISOString()
@@ -58,9 +59,11 @@ const { chromium } = require("playwright"),
       await p.click('#sideMenu a[href="#topics"]');
       await p.waitForSelector(".topicCard");
       await fit();
+      await p.selectOption("#topicSort", "Lowest mastery");
       await p.fill("#topicSearch", "Array");
       const tag = p.locator('[data-topic="Array"]');
       assert.match(await tag.innerText(), /100%/);
+      assert.match(await tag.innerText(), /Mastery/);
       await tag.click();
       await p.click('[data-kind="With failures"]');
       assert.match(await p.innerText(".topicList"), /Two Sum/);
@@ -279,6 +282,34 @@ const { chromium } = require("playwright"),
       await p.click("#undo");
       await p.click("dialog .cta");
       assert.equal(await p.locator(".item").count(), 1);
+      await p.click('#sideMenu a[href="#blind"]');
+      await p.waitForSelector("#startClock");
+      assert.equal(await p.locator(".badge").count(), 0);
+      await fit();
+      await p.click("#startClock");
+      await p.waitForFunction(
+        () => document.querySelector("#watch").textContent !== "00:00:00",
+      );
+      await p.click("#finish");
+      await p.selectOption("[name=category]", "C");
+      await p.selectOption("[name=mistake]", "Edge cases");
+      await p.click("#close");
+      await p.click("#finish");
+      await p.selectOption("[name=category]", "C");
+      await p.selectOption("[name=mistake]", "Edge cases");
+      await p.click("dialog .cta");
+      await p.waitForSelector(".timeline");
+      assert.match(await p.innerText(".timeline"), /Mistake · Edge cases/);
+      assert.match(await p.innerText(".timeline"), /Blind practice · 00:/);
+      await p.click('#sideMenu a[href="#weekly"]');
+      await p.waitForSelector(".weekly");
+      await fit();
+      assert.match(await p.innerText(".weekly"), /Edge cases/);
+      await p.click("#olderWeek");
+      await p.click("#thisWeek");
+      await p.click("#undo");
+      await p.click("dialog .cta");
+      assert.doesNotMatch(await p.innerText(".weekly"), /Edge cases/);
       await p.click("#exit");
       console.log(width, "passed");
     }

@@ -734,3 +734,118 @@ dialog select {
 .calMonths {
   height: 17px;
 }
+#mistakeField[hidden] {
+  display: none;
+}
+.masteryInfo {
+  margin: 0 0 18px;
+  color: #bac6cf;
+  font-size: 14px;
+}
+.score {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+  font-size: 14px;
+}
+.score + .track {
+  margin-top: 7px;
+}
+.weekly,
+.blind {
+  max-width: 850px;
+  margin: auto;
+}
+.weekly article + article:not(.grid article) {
+  margin-top: 20px;
+}
+.weekly table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.weekly th,
+.weekly td {
+  text-align: right;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.weekly th:first-child,
+.weekly td:first-child {
+  text-align: left;
+}
+.weekly th,
+.weekly td:last-child {
+  color: #a4afb9;
+  font-weight: 400;
+}
+.weekly td:nth-child(2) {
+  color: var(--green);
+  font-weight: 600;
+}
+.weekly details {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.weekly nav button {
+  padding: 7px 12px;
+}
+.weekly button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.blind article {
+  max-width: 610px;
+  margin: 30px auto;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.blind .lc {
+  font-size: 16px;
+}
+.stopwatch {
+  border-block: 1px solid var(--line);
+  margin: 26px 0;
+  padding: 24px 0;
+}
+.stopwatch strong {
+  font-size: clamp(34px, 6vw, 55px);
+  font-variant-numeric: tabular-nums;
+}
+.stopwatch nav,
+.stopwatch strong {
+  justify-content: center;
+}
+#timerTip {
+  display: block;
+  margin-top: 16px;
+}
+@media (max-width: 540px) {
+  #sideMenu {
+    justify-content: space-between;
+    gap: 3px;
+  }
+  #sideMenu a {
+    display: grid;
+    min-width: 0;
+    padding: 6px 10px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .weekly table {
+    font-size: 13px;
+  }
+  .weekly td,
+  .weekly th {
+    padding: 10px 2px;
+  }
+  .weekly .pick {
+    flex-wrap: wrap;
+  }
+}
+@media (min-width: 941px) {
+  #sideMenu {
+    max-height: calc(100vh - 120px);
+    overflow: auto;
+  }
+}

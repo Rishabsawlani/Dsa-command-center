@@ -1,0 +1,58 @@
+const assert = require("node:assert/strict");
+const { mastery, week } = require("./insights.cjs");
+const rows = [
+  {
+    lc_number: 1,
+    first_attempt: "2025-12-25",
+    revisions: [
+      { date: "2025-12-28", failed: true, category: "C" },
+      {
+        date: "2025-12-29",
+        failed: false,
+        category: "B",
+        mistake: "Implementation",
+        seconds: 85,
+      },
+      { date: "2025-12-29", failed: true, category: "C" },
+      { date: "2026-01-01", failed: false, category: "A" },
+      { date: "2026-01-02", failed: true, category: "B" },
+    ],
+  },
+  { lc_number: 2, first_attempt: "2026-01-01", revisions: [] },
+];
+const events = (r) => r.revisions;
+const before = JSON.stringify(rows);
+const w = week(rows, events, "2025-12-29", "2026-01-01");
+assert.deepEqual(
+  [
+    w.added,
+    w.reviewed,
+    w.reviews,
+    w.successful,
+    w.failed,
+    w.days,
+    w.up,
+    w.down,
+    w.seconds,
+  ],
+  [1, 1, 3, 2, 1, 2, 2, 1, 85],
+);
+assert.deepEqual(
+  w.mistakes.map((x) => x[0]),
+  ["Implementation", "Untagged failure"],
+);
+assert.equal(mastery(rows, events, "2026-01-01"), 90);
+assert.equal(mastery(rows, events, "2026-01-02"), 10);
+assert.equal(mastery([rows[1]], events, "2026-01-02"), null);
+assert.equal(
+  mastery(
+    [{ revisions: [{ date: "2025-01-01", failed: false, category: "B" }] }],
+    events,
+    "2026-01-01",
+  ),
+  45,
+);
+assert.equal(JSON.stringify(rows), before);
+console.log(
+  "Week boundaries, mistakes, timer, mastery and read-only checks passed",
+);

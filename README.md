@@ -28,3 +28,13 @@ The changes.sql migration is already applied. dsa_change uses invoker privileges
 The #topics route joins local practice records to the public LeetCode problemsetQuestionListV2 tag catalogue (catalog.json maps problem numbers to indices in tags). Title matches handle common unnumbered problems and intervals. Tags describe possible approaches. Counts overlap between topics. Counts of reviewed problems include any attempt. Success and failure percentages divide outcomes by all review attempts in that topic. No tracker data goes to LeetCode for classification. Run node topics.test.cjs for aggregation tests.
 
 Under Analytics, Activity shows 30 Monday-based weeks at a time. Select any day for first attempts and individual reviews. The arrows browse earlier or later weeks and Today returns to the current date.
+
+## Insights and private recovery
+
+The Weekly route compares Monday through the current local day with the same weekdays last week. Earlier weeks use Monday through Sunday. Mistake tags are optional for B and C and appear on the problem timeline and in the weekly or all-time breakdown. Missing reasons stay untagged. The Blind route picks a problem at random and hides tracker history until the attempt ends. The timer is optional, held in memory, and stored only with an explicitly logged review. Leaving the route pauses timing.
+
+Topics shows a heuristic from 0 to 100 per reviewed problem, averaged per topic. A successful latest attempt counts 50 (35 for B), the last three reviews contribute 10 per success, and recency of a successful latest review contributes up to 20 decaying over 90 days. Unreviewed problems are excluded. Scores are calculated on demand and never persisted to the tracker.
+
+The one-time verified import has finished. Sign-in now reads problems without running the claim function. snapshots.sql was applied to Supabase. A pg_cron job stores a separate nonempty per-user snapshot at 00:15 UTC daily, retaining 14 UTC dates. Only the owner's authenticated session may read it. The Auto backups tool offers JSON download or an explicit merge confirmation before restoring by problem number. For protection from database loss keep an independent download.
+
+Run node insights.test.cjs for report tests. With the built site served at http://127.0.0.1:8022, node snapshots.test.cjs uses mock API responses to test restore confirmation without accessing Supabase.

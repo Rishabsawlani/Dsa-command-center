@@ -1,3 +1,4 @@
+import { week, mastery, reasons } from "./insights.cjs";
 import { groupTopics, summarize } from "./topics.cjs";
 import { plan, streak } from "./practice.cjs";
 import slugs from "./slugs.json";
@@ -91,6 +92,10 @@ function heat(data) {
   );
 }
 function login(create = false) {
+  resetClock();
+  blindId = null;
+  weekOffset = 0;
+  allMistakes = false;
   $("#sideMenu")?.remove();
   topicSearch = selectedTopic = selectedDay = "";
   fromTopics = calendarOpen = false;
@@ -150,9 +155,7 @@ async function start(u) {
   demo = false;
   rows = [];
   modal.close();
-  const imported = check(await db.rpc("claim_tracker"));
   await sync();
-  if (imported) note(imported + " problems imported from your tracker");
 }
 db.auth.onAuthStateChange((event, session) => {
   if (user && (!session || session.user.id !== user.id)) {
@@ -222,6 +225,18 @@ function draw() {
     login();
   });
   sideMenu();
+  if (location.hash !== "#blind") {
+    clearInterval(clockTimer);
+    if (running !== null) pauseClock();
+  }
+  if (location.hash === "#weekly") {
+    fromTopics = false;
+    return weekPage();
+  }
+  if (location.hash === "#blind") {
+    fromTopics = false;
+    return blindPage();
+  }
   if (location.hash === "#topics") {
     fromTopics = false;
     return topicPage();
@@ -248,7 +263,7 @@ ${summary()}<form class=row><input id=command placeholder="Revised #1 as A" requ
 
 <div class=row style="margin-top:24px"><h3>Problem library</h3><nav>${tabs.map((v) => btn(v, v === "Unrevised" ? "Unrevised (" + rows.filter(unrevised).length + ")" : v, filter === v ? "cta" : "")).join("")}</nav></div>
 <input id=search placeholder="Search by title or number" value="${esc(query)}"><section id=list></section>
-<nav class=tools>${btn("refresh", "Sync") + (!demo ? btn("password", "Change password") : "") + btn("notify", "Daily reminders") + btn("excel", "Export Excel") + btn("backup", "Backup JSON") + btn("restore", "Import / restore")}</nav><input hidden type=file accept=".json,.xlsx"><p><small>— Ungraded · A (${intervals.A} days) &nbsp; B (${intervals.B} days) &nbsp; C (${intervals.C} days). Each interval starts on the review date.</small></p>`;
+<nav class=tools>${btn("refresh", "Sync") + (!demo ? btn("password", "Change password") : "") + btn("notify", "Daily reminders") + btn("excel", "Export Excel") + btn("backup", "Backup JSON") + btn("restore", "Import / restore") + (demo ? "" : btn("snapshots", "Auto backups"))}</nav><input hidden type=file accept=".json,.xlsx"><p><small>— Ungraded · A (${intervals.A} days) &nbsp; B (${intervals.B} days) &nbsp; C (${intervals.C} days). Each interval starts on the review date.</small></p>`;
   bindSummary();
   for (let f of tabs)
     click(f, () => {
@@ -282,6 +297,7 @@ ${summary()}<form class=row><input id=command placeholder="Revised #1 as A" requ
   click("notify", notifications);
   click("excel", excel);
   click("backup", backup);
+  if ($("#snapshots")) click("snapshots", snapshots);
   click("restore", () => $("[type=file]").click());
   $("[type=file]").onchange = safe(async (e) => {
     let file = e.target.files[0];
@@ -512,7 +528,7 @@ function edit(r) {
       }
     });
 }
-function review(r, g) {
+function review(r, g, blind = null) {
   popup(
     "Review #" + r.lc_number,
     "<p>" +
@@ -524,6 +540,12 @@ function review(r, g) {
       grade(g ?? null, "This attempt") +
       '<small id="meaning"></small><label id="resultLabel">Final result<select name=outcome><option value="">Choose a result</option><option value="solved">Solved</option><option value="failed">Failed / incomplete</option></select></label>' +
       field("date", "Reviewed on", day(), "date") +
+      (blind?.seconds
+        ? "<p>Time · " + secondsText(blind.seconds) + "</p>"
+        : "") +
+      '<label id="mistakeField" hidden>What went wrong? (optional)<select name="mistake"><option value="">Skip</option>' +
+      reasons.map((x) => "<option>" + x + "</option>").join("") +
+      "</select></label>" +
       "<label>Notes<textarea name=notes></textarea></label><p id=preview></p>",
     async (f) => {
       if (f.category === "A") f.outcome = "independent";
@@ -531,6 +553,11 @@ function review(r, g) {
       if (f.category === "B" && !["solved", "failed"].includes(f.outcome))
         throw Error("Choose the result for B.");
       f.failed = f.outcome === "failed";
+      if (!f.mistake || f.category === "A") delete f.mistake;
+      if (blind) {
+        f.blind = true;
+        if (blind.seconds) f.seconds = blind.seconds;
+      }
       if (f.category === "Ungraded")
         throw Error("Choose a grade for this new review.");
       if (f.date > day() || f.date < (latestReview(r) || r.first_attempt))
@@ -544,6 +571,11 @@ function review(r, g) {
         },
         r,
       );
+      if (blind) {
+        resetClock();
+        blindId = null;
+        location.hash = "#problem/" + r.lc_number;
+      }
     },
     "Log review",
   );
@@ -552,6 +584,7 @@ function review(r, g) {
   rating.onchange = () => {
     const value = rating.value;
     const ask = value === "B";
+    $("#mistakeField").hidden = !["B", "C"].includes(value);
     $("#meaning").textContent =
       value === "C"
         ? meanings.C + " · Failed attempt. If solved, choose A or B."
@@ -618,6 +651,9 @@ async function excel() {
     "Failed",
     "Outcome",
     "Review method",
+    "Mistake",
+    "Timed seconds",
+    "Blind practice",
   ]);
   const orig = book.addWorksheet("Original tracker");
   const headers = [
@@ -662,6 +698,9 @@ async function excel() {
         x.failed,
         x.label,
         x.outcome,
+        x.mistake,
+        x.seconds,
+        x.blind,
       ]),
     );
   });
@@ -673,7 +712,7 @@ async function excel() {
   }
   download(await book.xlsx.writeBuffer(), ".xlsx");
 }
-async function restore(file) {
+async function restore(file, snapshotDate = null) {
   let data;
   if (/json$/i.test(file.name)) data = JSON.parse(await file.text()).map(clean);
   else {
@@ -776,12 +815,16 @@ async function restore(file) {
     seen.add(r.lc_number);
   }
   popup(
-    "Import " + data.length + " problems",
-    "<p>Replace " +
+    (snapshotDate ? "Restore " : "Import ") + data.length + " problems",
+    (snapshotDate
+      ? "<p>Snapshot from " + displayDate(snapshotDate) + "</p>"
+      : "") +
+      "<p>Replace " +
       rows.filter((r) => seen.has(r.lc_number)).length +
-      " matching numbers, keeping other entries. A backup will download first.</p><pre>" +
-      esc(JSON.stringify(data[0], null, 2)) +
-      "</pre>",
+      " matching numbers, keeping other entries. A backup will download first.</p>" +
+      (snapshotDate
+        ? "<p>This will overwrite changes to those problems made since this snapshot. Close to cancel.</p>"
+        : "<pre>" + esc(JSON.stringify(data[0], null, 2)) + "</pre>"),
     async () => {
       if (rows.length) backup();
       if (demo) rows = rows.filter((r) => !seen.has(r.lc_number)).concat(data);
@@ -796,7 +839,7 @@ async function restore(file) {
       await sync();
       note("Imported " + data.length + " problems");
     },
-    "Confirm import",
+    snapshotDate ? "Confirm restore" : "Confirm import",
   );
 }
 async function notifications() {
@@ -1032,17 +1075,22 @@ function sideMenu() {
     menu.id = "sideMenu";
     main.before(menu);
   }
-  menu.innerHTML = `<a href="#library" aria-label="Practice dashboard" title="Practice dashboard"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Home</a><a href="#topics" aria-label="Topic overview" title="Topic overview"><svg viewBox="0 0 24 24"><path d="M3 21V3m0 18h19M8 17v-5m5 5V5m5 12V9"/></svg>Topics</a>`;
+  menu.innerHTML = `<a href="#library" aria-label="Practice dashboard" title="Practice dashboard"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Home</a><a href="#topics" aria-label="Topic overview" title="Topic overview"><svg viewBox="0 0 24 24"><path d="M3 21V3m0 18h19M8 17v-5m5 5V5m5 12V9"/></svg>Topics</a><a href="#weekly"><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM3 10h18M8 2v6m8-6v6M7 15h4m2 0h4"/></svg>Weekly</a><a href="#blind"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M10 5q7-1 12 7l-3 4M6 7l-4 5q7 10 15 6M9 10q-2 5 5 5"/></svg>Blind</a>`;
   menu
     .querySelector(
-      location.hash === "#topics" ? '[href="#topics"]' : '[href="#library"]',
+      ["#topics", "#weekly", "#blind"].includes(location.hash)
+        ? '[href="' + location.hash + '"]'
+        : '[href="#library"]',
     )
     .setAttribute("aria-current", "page");
 }
 const percent = (num, total) =>
   total ? Math.round((num * 100) / total) + "%" : "—";
 function topicPage() {
-  const groups = groupTopics(rows, attempts),
+  const groups = groupTopics(rows, attempts).map((t) => ({
+      ...t,
+      score: mastery(t.list, attempts, day()),
+    })),
     overall = summarize(rows, attempts);
   main.innerHTML = `<section class="topics"><aside>Practice / Topics</aside><h2>Topic overview</h2>
  <p>Explore your problems by data structure and approach. Each problem counts once overall and once in every matching topic.</p>
@@ -1053,13 +1101,15 @@ function topicPage() {
  ]
    .map(([k, n]) => `<article><small>${k}</small><b>${n}</b></article>`)
    .join("")}</div>
- <div class="topicTools"><input type="search" id="topicSearch" aria-label="Find a topic" placeholder="Find a topic, e.g. sliding window" value="${esc(topicSearch)}"><select id="topicSort" aria-label="Sort topics">${["Problems", "Unrevised", "Most failures", "Lowest success", "Name"].map((x) => `<option ${x === topicSort ? "selected" : ""}>${x}</option>`).join("")}</select></div>
+ <details class="masteryInfo"><summary>How is mastery estimated?</summary><p>Each reviewed problem contributes equally. Its latest result earns 50 points for a successful A or an ungraded success, 35 for a successful B and zero for a failure. Each success among the last three reviews adds 10 points. A successful latest review adds up to 20 more, fading to zero after 90 days. Unrevised problems are excluded. Check the revised count for context.</p></details>
+ <div class="topicTools"><input type="search" id="topicSearch" aria-label="Find a topic" placeholder="Find a topic, e.g. sliding window" value="${esc(topicSearch)}"><select id="topicSort" aria-label="Sort topics">${["Problems", "Unrevised", "Most failures", "Lowest success", "Lowest mastery", "Name"].map((x) => `<option ${x === topicSort ? "selected" : ""}>${x}</option>`).join("")}</select></div>
  <div id="topicResults"></div><p><small>Based on LeetCode tags and title matches. Topics indicate relevant techniques, not verified mastery. Rates use review attempts only. A dash means no reviews yet.</small></p></section>`;
   function render() {
     const sorters = {
       Problems: (a, b) => b.total - a.total,
       Unrevised: (a, b) => b.unrevised - a.unrevised,
       "Most failures": (a, b) => b.failures - a.failures,
+      "Lowest mastery": (a, b) => (a.score ?? 101) - (b.score ?? 101),
       "Lowest success": (a, b) =>
         (a.reviews ? a.success / a.reviews : 2) -
         (b.reviews ? b.success / b.reviews : 2),
@@ -1080,7 +1130,7 @@ function topicPage() {
                   (
                     t,
                   ) => `<button class="topicCard" data-topic="${esc(t.name)}" aria-expanded="${selectedTopic === t.name}"><span class="row"><strong>${esc(t.name)}</strong><small>${t.total} problem${t.total === 1 ? "" : "s"}</small></span>
-    <span class="track"><i style="width:${percent(t.reviewed, t.total)}"></i></span>
+    <span class="score">Mastery <em>${t.score === null ? "Not rated" : t.score + " / 100"}</em></span><span class="track"><i style="width:${t.score ?? 0}%"></i></span>
     <span class="row"><small>${t.reviewed} revised</small><small>${t.unrevised} unrevised</small></span>
     <span class="results"><span>${t.reviews}<small>Reviews</small></span><span><em>${t.success} · ${percent(t.success, t.reviews)}</em><small>Successful</small></span><span class="bad">${t.failures} · ${percent(t.failures, t.reviews)}<small>Failed</small></span></span></button>${selectedTopic === t.name ? '<article id="topicDetail"></article>' : ""}`,
                 )
@@ -1236,6 +1286,174 @@ function bindCalendar() {
   };
 }
 
+let allMistakes = false,
+  weekOffset = 0,
+  blindId = null,
+  elapsed = 0,
+  running = null,
+  clockTimer;
+const secondsText = (n) =>
+  [Math.floor(n / 3600), Math.floor(n / 60) % 60, n % 60]
+    .map((v) => String(v).padStart(2, "0"))
+    .join(":");
+function weekPage() {
+  const today = day(),
+    weekday = (new Date().getDay() + 6) % 7;
+  const start = shift(today, -weekday - weekOffset * 7),
+    end = shift(start, weekOffset ? 6 : weekday);
+  const prior = shift(start, -7),
+    priorEnd = shift(end, -7);
+  const current = week(rows, attempts, start, end),
+    previous = week(rows, attempts, prior, priorEnd);
+  const rate = (x) => percent(x.successful, x.reviews);
+  const range = (a, b) => displayDate(a) + " – " + displayDate(b);
+  const measures = [
+    ["New problems", "added"],
+    ["Problems revised", "reviewed"],
+    ["Total reviews", "reviews"],
+    ["Successful", "successful"],
+    ["Failed", "failed"],
+    ["Success rate", rate],
+    ["Active days", "days"],
+    ["Grade improvements", "up"],
+    ["Grade drops", "down"],
+    ["Timed practice", (x) => (x.timed ? secondsText(x.seconds) : "—")],
+  ];
+  main.innerHTML = `<section class="weekly"><aside>Practice / Weekly</aside><div class="row"><h2>Weekly report</h2><nav>${btn("olderWeek", "←", "")} ${btn("thisWeek", "This week")} ${btn("newerWeek", "→")}</nav></div>
+ <p>${range(start, end)}<br><small>Compared with ${range(prior, priorEnd)} · ${weekOffset ? "Monday to Sunday" : "Same days last week"}</small></p>
+ <section class="grid">${[
+   ["New", current.added],
+   ["Reviews", current.reviews],
+   ["Success", rate(current)],
+ ]
+   .map(([k, v]) => `<article><small>${k}</small><b>${v}</b></article>`)
+   .join("")}</section>
+ <article><table><thead><tr><th>Practice</th><th>${weekOffset ? "Selected" : "This week"}</th><th>Previous</th></tr></thead><tbody>${measures
+   .map(([label, key]) => {
+     const val = (obj) => (typeof key === "string" ? obj[key] : key(obj));
+     return `<tr><td>${label}</td><td>${val(current)}</td><td>${val(previous)}</td></tr>`;
+   })
+   .join(
+     "",
+   )}</tbody></table><p><small>Grade changes compare consecutive graded reviews. Timed practice counts saved timers only.</small></p></article>
+ <article><div class="row"><h3>Mistake analysis</h3>${btn("mistakeRange", allMistakes ? "Show selected week" : "Show all time", "link")}</div><small>${allMistakes ? "All time" : range(start, end)}</small><p>Open a reason to revisit the problems. Failures without a recorded reason stay untagged.</p>
+ ${(allMistakes ? week(rows, attempts, "0001-01-01", today) : current).mistakes.map(([reason, items]) => `<details><summary>${esc(reason)} · ${items.length}</summary>${items.map(({ r, x }) => `<div class="pick"><a href="#problem/${r.lc_number}">${esc(r.title)}</a><small>${displayDate(x.date)} · ${x.failed ? "Failed" : "Solved"}</small></div>`).join("")}</details>`).join("") || "<small>No mistakes recorded for these dates.</small>"}</article></section>`;
+  for (const [id, delta, label] of [
+    ["olderWeek", 1, "Previous week"],
+    ["newerWeek", -1, "Next week"],
+    ["thisWeek", 0, "This week"],
+  ]) {
+    $("#" + id).setAttribute("aria-label", label);
+    click(id, () => {
+      weekOffset = delta ? Math.max(0, weekOffset + delta) : 0;
+      weekPage();
+    });
+  }
+  click("mistakeRange", () => {
+    allMistakes = !allMistakes;
+    weekPage();
+  });
+  $("#newerWeek").disabled = !weekOffset;
+}
+function resetClock() {
+  clearInterval(clockTimer);
+  running = null;
+  elapsed = 0;
+}
+function clockValue() {
+  return elapsed + (running === null ? 0 : Date.now() - running);
+}
+function pauseClock() {
+  elapsed = clockValue();
+  running = null;
+}
+function blindPage() {
+  if (!rows.length) {
+    main.innerHTML =
+      "<h2>Blind practice</h2><p>Add a problem to get started.</p>";
+    return;
+  }
+  let r = rows.find((x) => x.lc_number === blindId);
+  if (!r) {
+    resetClock();
+    r = rows[Math.floor(Math.random() * rows.length)];
+    blindId = r.lc_number;
+  }
+  const name = r.title.replace(/\s*\([ABC]\)\s*$/i, "");
+  main.innerHTML = `<section class="blind"><aside>Practice / Blind</aside><h2>Blind practice</h2><p>Try the problem before revealing your previous attempts.</p><article><h2>${esc(name)}</h2>${leetcode(r)}
+ <div class="stopwatch"><small>Optional timer</small><strong id="watch"></strong><nav>${btn("startClock", "Start")} ${btn("resetClock", "Reset", "link")}</nav></div>
+ <div class="row">${btn("another", "Skip")} ${btn("finish", "Finish attempt", "cta")}</div><small id="timerTip">Time is saved with your review. Skipping discards it.</small></article></section>`;
+  const tick = () => {
+    if (!$("#watch")) return;
+    $("#watch").textContent = secondsText(Math.floor(clockValue() / 1000));
+    $("#startClock").textContent =
+      running !== null ? "Pause" : elapsed ? "Resume" : "Start";
+  };
+  tick();
+  clearInterval(clockTimer);
+  clockTimer = setInterval(tick, 500);
+  click("startClock", () => {
+    if (running === null) running = Date.now();
+    else pauseClock();
+    tick();
+  });
+  click("resetClock", () => {
+    elapsed = 0;
+    running = null;
+    tick();
+  });
+  $("#another").disabled = rows.length < 2;
+  click("another", () => {
+    const options = rows.filter((x) => x !== r);
+    blindId = options[Math.floor(Math.random() * options.length)].lc_number;
+    resetClock();
+    blindPage();
+  });
+  click("finish", () => {
+    pauseClock();
+    tick();
+    review(r, null, {
+      seconds: elapsed ? Math.max(1, Math.floor(elapsed / 1000)) : null,
+    });
+  });
+}
+async function snapshots() {
+  const owner = user?.id;
+  if (!owner) return note("Automatic backups are available when signed in.");
+  const list = check(
+    await db
+      .from("dsa_snapshots")
+      .select("saved_on,saved_at,total")
+      .order("saved_on", { ascending: false }),
+  );
+  if (owner !== user?.id) return;
+  modal.innerHTML = `<div class="row"><h3>Automatic backups</h3>${btn("close", "✕", "link")}</div><p>Daily at 00:15 UTC · 14 days retained in Supabase. Download a separate copy for offline storage.</p><output></output>${list.map((s, i) => `<div class="pick"><div>${displayDate(s.saved_on)}<br><small>${s.total} problems</small></div><nav>${btn("copy" + i, "JSON", "link")}${btn("recover" + i, "Restore…")}</nav></div>`).join("") || "<p>No snapshots yet.</p>"}`;
+  click("close", () => modal.close());
+  modal.showModal();
+  list.forEach((s, i) => {
+    async function read() {
+      const data = check(
+        await db
+          .from("dsa_snapshots")
+          .select("problems")
+          .eq("saved_on", s.saved_on)
+          .single(),
+      );
+      if (owner !== user?.id || !modal.open || !$("#recover" + i))
+        throw Error("Reopen backups to continue.");
+      return JSON.stringify(data.problems);
+    }
+    click("copy" + i, async () =>
+      download(await read(), "-snapshot-" + s.saved_on + ".json"),
+    );
+    click("recover" + i, async () => {
+      const content = await read();
+      modal.close();
+      await restore(new File([content], "snapshot.json"), s.saved_on);
+    });
+  });
+}
+
 safe(async () => {
   let session = check(await db.auth.getSession()).session;
   if (session) await start(session.user);
@@ -1297,7 +1515,7 @@ function problemPage(r) {
    .join("")}</div>
  ${r.legacy.notes ? "<article><h3>Notes</h3><p>" + esc(r.legacy.notes) + "</p></article>" : ""}
  <article class="timeline"><h3>Practice history</h3>
- <ol>${[{ label: "First attempt", date: r.first_attempt, note: r.solved_independently == null ? "" : r.solved_independently ? "Solved independently" : "Solved with help" }, ...events].map((x, i) => `<li class="${i ? (x.failed ? "miss" : "pass") : "start"}"><div class="row"><b>${x.label}</b><time>${displayDate(x.date)}</time></div>${x.category ? "<small>" + (x.outcome === "hint" ? "With hints · " : x.outcome === "independent" ? "Independent · " : "") + "Grade " + esc(x.category) + "</small>" : ""}${x.note ? "<p>" + esc(x.note) + "</p>" : ""}</li>`).join("")}</ol>
+ <ol>${[{ label: "First attempt", date: r.first_attempt, note: r.solved_independently == null ? "" : r.solved_independently ? "Solved independently" : "Solved with help" }, ...events].map((x, i) => `<li class="${i ? (x.failed ? "miss" : "pass") : "start"}"><div class="row"><b>${x.label}</b><time>${displayDate(x.date)}</time></div>${x.category ? "<small>" + (x.outcome === "hint" ? "With hints · " : x.outcome === "independent" ? "Independent · " : "") + "Grade " + esc(x.category) + "</small>" : ""}${x.mistake ? "<p>Mistake · " + esc(x.mistake) + "</p>" : ""}${x.blind ? "<p>Blind practice" + (x.seconds ? " · " + secondsText(x.seconds) : "") + "</p>" : ""}${x.note ? "<p>" + esc(x.note) + "</p>" : ""}</li>`).join("")}</ol>
  ${events.length ? "" : "<p>Log your first review to choose a grade.</p>"}</article></section>`;
   click("modify", () => edit(r));
   click("log", () => review(r));
@@ -1309,7 +1527,10 @@ window.addEventListener("hashchange", () => {
   if (location.hash.startsWith("#problem/")) {
     window.scrollTo(0, 0);
     $(".problem h2")?.focus();
-  } else if (location.hash === "#topics" && history.state?.libraryY == null)
+  } else if (
+    ["#topics", "#weekly", "#blind"].includes(location.hash) &&
+    history.state?.libraryY == null
+  )
     window.scrollTo(0, 0);
   else if (history.state?.libraryY != null)
     window.scrollTo(0, history.state.libraryY);

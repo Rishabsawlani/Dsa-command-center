@@ -1,0 +1,71 @@
+// Isolated browser test. All API calls are intercepted, including sign-in.
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+(async () => {
+  const browser = await chromium.launch({
+    executablePath: "/usr/bin/chromium",
+    args: ["--no-sandbox"],
+  });
+  try {
+    const p = await browser.newPage({ viewport: { width: 375, height: 850 } });
+    p.setDefaultTimeout(6000);
+    const sample = {
+      lc_number: 42,
+      title: "Test record",
+      category: null,
+      difficulty: "Hard",
+      legacy: {},
+      revisions: [],
+      first_attempt: "2025-01-01",
+      due_date: null,
+      solved_independently: false,
+    };
+    const changes = [];
+    await p.route("**/*", (route) => {
+      const req = route.request(),
+        url = new URL(req.url());
+      if (url.origin === "http://127.0.0.1:8022") return route.continue();
+      const send = (json) =>
+        route.fulfill({
+          json,
+          headers: { "Access-Control-Allow-Origin": "*" },
+        });
+      if (url.pathname === "/auth/v1/token")
+        return send({
+          access_token: "example",
+          refresh_token: "example",
+          token_type: "bearer",
+          expires_in: 3600,
+          user: { id: "test-owner", email: "test@example.invalid" },
+        });
+      if (req.method() !== "GET")
+        changes.push(req.method() + " " + url.pathname);
+      if (url.pathname === "/rest/v1/dsa_snapshots")
+        return send(
+          url.searchParams.has("saved_on")
+            ? { problems: [sample] }
+            : [{ saved_on: "2025-01-01", total: 1 }],
+        );
+      if (url.pathname === "/rest/v1/problems") return send([sample]);
+      return route.abort();
+    });
+    await p.goto("http://127.0.0.1:8022");
+    await p.fill("[name=email]", "test@example.invalid");
+    await p.fill("[name=password]", "sample-test");
+    await p.click("form .cta");
+    await p.click("#snapshots");
+    await p.click("#recover0");
+    await p.waitForSelector("dialog .cta");
+    assert.match(await p.innerText("dialog"), /Confirm restore/);
+    await p.click("#close");
+    assert.deepEqual(changes, []);
+    await p.click("#snapshots");
+    await p.click("#recover0");
+    await p.click("dialog .cta");
+    await p.waitForSelector("dialog", { state: "hidden" });
+    assert.deepEqual(changes, ["POST /rest/v1/problems"]);
+    console.log("Mock backup preview, cancel and explicit restore passed");
+  } finally {
+    await browser.close();
+  }
+})();
