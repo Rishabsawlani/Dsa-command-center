@@ -64,8 +64,7 @@ function week(rows, attempts, start, end) {
 }
 // Only explicit grades count. Never infer a grade from a historical outcome.
 function mastery(list, attempts, today) {
-  let count = 0,
-    sum = 0;
+  let sum = 0;
   for (const r of list) {
     const history = attempts(r).filter((e) => e.date && e.date <= today);
     const graded = (e) => ["A", "B", "C"].includes(e.category);
@@ -92,8 +91,7 @@ function mastery(list, attempts, today) {
     const freshness =
       !quality || !Number.isFinite(age) ? 0 : Math.max(0, 1 - age / 90);
     sum += 50 * quality + 30 * consistency + 20 * freshness;
-    count++;
   }
-  return count ? Math.round(sum / count) : null;
+  return list.length ? Math.round(sum / list.length) : null;
 }
 module.exports = { week, mastery, reasons };

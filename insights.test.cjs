@@ -41,9 +41,9 @@ assert.deepEqual(
   w.mistakes.map((x) => x[0]),
   ["Implementation", "Untagged failure"],
 );
-assert.equal(mastery(rows, events, "2026-01-01"), 80);
-assert.equal(mastery(rows, events, "2026-01-02"), 10);
-assert.equal(mastery([rows[1]], events, "2026-01-02"), null);
+assert.equal(mastery(rows, events, "2026-01-01"), 40);
+assert.equal(mastery(rows, events, "2026-01-02"), 5);
+assert.equal(mastery([rows[1]], events, "2026-01-02"), 0);
 assert.equal(
   mastery(
     [{ revisions: [{ date: "2025-01-01", failed: false, category: "B" }] }],
@@ -71,7 +71,7 @@ assert.equal(
     events,
     "2026-01-01",
   ),
-  null,
+  0,
 );
 assert.equal(JSON.stringify(rows), before);
 console.log(
@@ -91,7 +91,7 @@ assert.equal(mastery([old], events, today), 80);
 assert.equal(JSON.stringify(old), saved);
 for (const category of ["B", "C"])
   assert.equal(mastery([{ ...old, legacy: {}, category }], events, today), 0);
-assert.equal(mastery([{ ...old, revisions: [] }], events, today), null);
+assert.equal(mastery([{ ...old, revisions: [] }], events, today), 0);
 assert.equal(
   mastery(
     [
@@ -118,3 +118,7 @@ assert.equal(
   80,
 );
 console.log("Imported grade scoring and history preservation passed");
+const untouched = Array.from({ length: 9 }, () => ({ revisions: [] }));
+assert.equal(mastery([old, ...untouched], events, today), 8);
+assert.equal(mastery(untouched, events, today), 0);
+assert.equal(mastery([], events, today), null);
