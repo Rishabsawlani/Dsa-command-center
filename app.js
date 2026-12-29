@@ -185,7 +185,37 @@ async function sync() {
   }
   draw();
 }
-const tabs = ["All", "Due", "Unrevised", "A", "B", "C"];
+const tabs = [
+  "All",
+  "Due",
+  "Unrevised",
+  "A",
+  "B",
+  "C",
+  "FirstSolo",
+  "FirstHelp",
+];
+const firstAttemptTabs = {
+  FirstSolo: { label: "First try · Solo", independent: true },
+  FirstHelp: { label: "First try · With help", independent: false },
+};
+function tabLabel(tab) {
+  const first = firstAttemptTabs[tab];
+  if (first)
+    return (
+      first.label +
+      " (" +
+      rows.filter((r) => r.solved_independently === first.independent).length +
+      ")"
+    );
+  return tab === "Unrevised"
+    ? "Unrevised (" + rows.filter(unrevised).length + ")"
+    : tab;
+}
+const difficultyRank = { Hard: 0, Medium: 1, Easy: 2 };
+const hardestFirst = (a, b) =>
+  (difficultyRank[a.difficulty] ?? 3) - (difficultyRank[b.difficulty] ?? 3) ||
+  oldest(a, b);
 const unrevised = (r) => r.revisions.length === 0;
 const newest = (a, b) =>
   (b.first_attempt || "").localeCompare(a.first_attempt || "") ||
@@ -265,7 +295,7 @@ function draw() {
 ${summary()}<form class=row><input id=command placeholder="Revised #1 as A" required><button>Run ↵</button></form>
 <p><small>Try “Add #1 Two Sum easy”, “Revised #1 as C” or “Show due”. Commands open a preview.</small></p>
 
-<div class=row style="margin-top:24px"><h3>Problem library</h3><nav>${tabs.map((v) => btn(v, v === "Unrevised" ? "Unrevised (" + rows.filter(unrevised).length + ")" : v, filter === v ? "cta" : "")).join("")}</nav></div>
+<div class=row style="margin-top:24px"><h3>Problem library</h3><nav>${tabs.map((v) => btn(v, tabLabel(v), filter === v ? "cta" : "")).join("")}</nav></div>
 <input id=search placeholder="Search by title or number" value="${esc(query)}"><section id=list></section>
 <nav class=tools>${btn("refresh", "Sync") + (!demo ? btn("password", "Change password") : "") + btn("notify", "Daily reminders") + btn("excel", "Export Excel") + btn("backup", "Backup JSON") + btn("restore", "Import / restore") + (demo ? "" : btn("snapshots", "Auto backups"))}</nav><input hidden type=file accept=".json,.xlsx"><p><small>— Ungraded · A (${intervals.A} days) &nbsp; B (${intervals.B} days) &nbsp; C (${intervals.C} days). Each interval starts on the review date.</small></p>`;
   bindSummary();
@@ -343,6 +373,7 @@ function latestReview(r) {
   );
 }
 function list() {
+  const first = firstAttemptTabs[filter];
   const byReview = ["A", "B", "C"].includes(filter);
   const dates = new Map(rows.map((r) => [r, latestReview(r)]));
   const leastRecentlyReviewed = (a, b) =>
@@ -356,7 +387,9 @@ function list() {
             ? Boolean(r.due_date)
             : filter === "Unrevised"
               ? unrevised(r)
-              : r.category === filter)) &&
+              : first
+                ? r.solved_independently === first.independent
+                : r.category === filter)) &&
         ("#" + r.lc_number + " " + r.title)
           .toLowerCase()
           .includes(query.toLowerCase()),
@@ -366,9 +399,11 @@ function list() {
         ? (a, b) => a.due_date.localeCompare(b.due_date) || oldest(a, b)
         : byReview
           ? leastRecentlyReviewed
-          : filter === "All"
-            ? newest
-            : oldest,
+          : first
+            ? hardestFirst
+            : filter === "All"
+              ? newest
+              : oldest,
     );
   if (filter === "Unrevised" && !a.length && !query) {
     $("#list").innerHTML = "<p>Every problem has been reviewed.</p>";

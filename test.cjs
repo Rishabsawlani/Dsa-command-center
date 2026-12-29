@@ -131,6 +131,21 @@ const { chromium } = require("playwright"),
       const row = p.locator(".item").filter({ hasText: "Trapping" });
       assert.equal(await row.locator(".badge").innerText(), "—");
       assert.match(await row.innerText(), /Due —/);
+      await p.click("#FirstSolo");
+      await fit();
+      assert.equal(await p.locator(".item").count(), 3);
+      assert.match(await p.locator(".item").first().innerText(), /Trapping/);
+      await p.click("#FirstHelp");
+      await fit();
+      assert.equal(await p.locator(".item").count(), 4);
+      assert.match(
+        await p.locator(".item").first().innerText(),
+        /Merge k Sorted Lists/,
+      );
+      assert.match(await p.locator(".item").last().innerText(), /Medium/);
+      await p.fill("#search", "Trapping");
+      assert.equal(await row.count(), 0);
+      await p.fill("#search", "");
       await p.click("#Unrevised");
       await fit();
       assert.equal(await p.locator(".item").count(), 7);
