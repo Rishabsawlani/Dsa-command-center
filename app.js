@@ -376,7 +376,7 @@ function list() {
   }
   const items = a.map(
     (r, i) =>
-      `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(displayTitle(r))}</b></a> ${leetcode(r)}<br><small>${byReview ? "Last reviewed · " + (dates.get(r) ? displayDate(dates.get(r)) : unrevised(r) ? "Never" : "Unknown") + "<br>" : ""}First attempt · ${r.first_attempt ? displayDate(r.first_attempt) : "Unknown"}<br>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${r.due_date ? displayDate(r.due_date) : "—"}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
+      `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? (r.legacy.Index ? "Tracker " + esc(r.legacy.Index) : "GFG") : "#" + r.lc_number} &nbsp;${esc(displayTitle(r))}</b></a> ${leetcode(r)}<br><small>${byReview ? "Last reviewed · " + (dates.get(r) ? displayDate(dates.get(r)) : unrevised(r) ? "Never" : "Unknown") + "<br>" : ""}First attempt · ${r.first_attempt ? displayDate(r.first_attempt) : "Unknown"}<br>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${r.due_date ? displayDate(r.due_date) : "—"}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
   );
   if (filter === "Due") {
     const n = a.filter(due).length;
@@ -477,9 +477,26 @@ function displayTitle(r) {
 }
 function edit(r) {
   let old = rows.includes(r) ? r : null;
+  const gfg = r.legacy?.["LeetCode #"] === "N/A";
   popup(
     old ? "Edit problem" : "Add problem",
-    field("lc_number", "LeetCode number", r.lc_number, "number") +
+    (old
+      ? ""
+      : select("platform", "Platform", "LeetCode", [
+          "LeetCode",
+          "GeeksforGeeks",
+        ])) +
+      (gfg
+        ? ""
+        : field("lc_number", "LeetCode number", r.lc_number, "number")) +
+      (!old || gfg
+        ? field(
+            "gfgUrl",
+            "GFG link (optional, otherwise matched by title or searched)",
+            gfgUrl(r.legacy?.gfgUrl),
+            "url",
+          ).replace("required", "")
+        : "") +
       field("title", "Title", old ? displayTitle(r) : r.title) +
       select("difficulty", "Difficulty", r.difficulty, [
         "Easy",
@@ -510,7 +527,17 @@ function edit(r) {
       "</textarea></label>" +
       (old ? "<button type=button id=delete>Delete problem</button>" : ""),
     async (f) => {
-      let { result, notes, ...data } = f;
+      let { result, notes, platform, gfgUrl: link, ...data } = f;
+      const useGfg = gfg || platform === "GeeksforGeeks";
+      if (useGfg) {
+        if (link && !gfgUrl(link))
+          throw Error(
+            "Paste an HTTPS GeeksforGeeks problem or DSA article link.",
+          );
+        let id = 2000000;
+        while (rows.some((x) => x.lc_number === id)) id++;
+        data.lc_number = old?.lc_number ?? id;
+      }
       if (old && data.title === displayTitle(old)) data.title = old.title;
       await save(
         {
@@ -524,6 +551,7 @@ function edit(r) {
           due_date: old ? data.due_date || null : null,
           legacy: {
             ...r.legacy,
+            ...(useGfg ? { "LeetCode #": "N/A", gfgUrl: gfgUrl(link) } : {}),
             notes,
           },
           revisions: r.revisions || [],
@@ -532,6 +560,21 @@ function edit(r) {
       );
     },
   );
+  if (!old) {
+    const platform = $("dialog [name=platform]");
+    platform.onchange = () => {
+      const isGfg = platform.value === "GeeksforGeeks";
+      for (const [name, hide] of [
+        ["lc_number", isGfg],
+        ["gfgUrl", !isGfg],
+      ]) {
+        const input = $("dialog [name=" + name + "]");
+        input.disabled = hide;
+        input.parentElement.style.display = hide ? "none" : "block";
+      }
+    };
+    platform.onchange();
+  }
   if (old)
     click("delete", async () => {
       if (confirm("Delete this problem and its history?")) {
@@ -542,7 +585,9 @@ function edit(r) {
 }
 function review(r, g, blind = null) {
   popup(
-    "Review #" + r.lc_number,
+    r.legacy["LeetCode #"] === "N/A"
+      ? "Review · GFG"
+      : "Review #" + r.lc_number,
     "<p>" +
       esc(displayTitle(r)) +
       "</p>" +
@@ -1143,8 +1188,77 @@ function undo() {
   );
 }
 
+const gfgPages = new Map([
+  ["segregate 0s and 1s", "problems/segregate-0s-and-1s5106/1"],
+  [
+    "maximum sum subarray with size k",
+    "problems/max-sum-subarray-of-size-k5313/1",
+  ],
+  ["max sum subarray of size k", "problems/max-sum-subarray-of-size-k5313/1"],
+  [
+    "longest substring with k uniques",
+    "problems/longest-k-unique-characters-substring0853/1",
+  ],
+  ["minimum sum subarray", "problems/smallest-sum-contiguous-subarray/1"],
+  [
+    "search in an almost sorted array",
+    "problems/search-in-an-almost-sorted-array/1",
+  ],
+  ["overlapping intervals", "problems/overlapping-intervals--170633/1"],
+  ["meeting rooms 2", "problems/attend-all-meetings-ii/1"],
+  ["meeting rooms ii", "problems/attend-all-meetings-ii/1"],
+  [
+    "maximum cpu load from given list of jobs",
+    "dsa/maximum-cpu-load-from-the-given-list-of-jobs/",
+  ],
+]);
+function gfgUrl(value) {
+  if (!value) return "";
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol === "https:" &&
+      [
+        "www.geeksforgeeks.org",
+        "geeksforgeeks.org",
+        "practice.geeksforgeeks.org",
+      ].includes(url.hostname) &&
+      !url.port &&
+      /^\/(problems|dsa)\/[\w-]+/.test(url.pathname)
+    )
+      return "https://www.geeksforgeeks.org" + url.pathname;
+  } catch {}
+  return "";
+}
+function gfgLink(r) {
+  const title = displayTitle(r)
+    .replace(/\s*\(gfg\)\s*$/i, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+  const path = gfgPages.get(title);
+  const direct =
+    gfgUrl(r.legacy.gfgUrl) ||
+    (path ? "https://www.geeksforgeeks.org/" + path : "");
+  const url =
+    direct ||
+    "https://www.google.com/search?q=" +
+      encodeURIComponent("site:geeksforgeeks.org " + title);
+  const label = !direct
+    ? "Search GFG"
+    : direct.includes("/dsa/")
+      ? "GFG article"
+      : "GFG";
+  return (
+    '<a class="lc" href="' +
+    esc(url) +
+    '" target="_blank" rel="noopener noreferrer">' +
+    label +
+    " ↗</a>"
+  );
+}
 function leetcode(r) {
-  if (r.legacy?.["LeetCode #"] === "N/A") return "";
+  if (r.legacy?.["LeetCode #"] === "N/A") return gfgLink(r);
   const slug = slugs[r.lc_number];
   const url = slug
     ? "problems/" + slug + "/"
@@ -1735,7 +1849,9 @@ function problemPage(r) {
     failed = events.filter((x) => x.failed).length;
   const code =
     r.legacy["LeetCode #"] === "N/A"
-      ? "Tracker " + esc(r.legacy.Index)
+      ? r.legacy.Index
+        ? "Tracker " + esc(r.legacy.Index)
+        : "GFG"
       : "LeetCode #" + r.lc_number;
   main.innerHTML = `<section class="problem"><a class="back" href="${fromTopics ? "#topics" : "#library"}">← ${fromTopics ? "Topics" : "Problem library"}</a>
  <div class="row"><aside>${code} · ${esc(r.difficulty)}</aside><span class="badge ${esc(r.category)}">${r.category ? "Grade " + esc(r.category) : "Ungraded"}</span></div>

@@ -26,6 +26,22 @@ const { chromium } = require("playwright"),
         await p.getAttribute('.item a.lc[href*="two-sum/"]', "href"),
         "https://leetcode.com/problems/two-sum/",
       );
+      await p.click("#add");
+      await p.selectOption("[name=platform]", "GeeksforGeeks");
+      await p.fill("[name=title]", "Meeting Rooms II");
+      await p.click("dialog .cta");
+      const gfg = p.locator(".item").filter({ hasText: "Meeting Rooms II" });
+      assert.equal(
+        await gfg.locator("a.lc").getAttribute("href"),
+        "https://www.geeksforgeeks.org/problems/attend-all-meetings-ii/1",
+      );
+      await gfg.getByText("Edit").click();
+      await p.fill("[name=gfgUrl]", "https://example.org/problems/test");
+      await p.click("dialog .cta");
+      assert.match(await p.innerText("dialog output"), /GeeksforGeeks/);
+      await p.click("#close");
+      await p.click("#undo");
+      await p.click("dialog .cta");
       await p.click(".daily>summary");
       await p.selectOption("#goal", "1");
       await p.click("#pick1");
