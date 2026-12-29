@@ -38,9 +38,14 @@ const { chromium } = require("playwright"),
       await p.selectOption("[name=outcome]", "failed");
       await p.selectOption("[name=mistake]", "Implementation");
       const reviewed = await p.inputValue("dialog [name=date]");
-      const scheduled = new Date(Date.parse(reviewed) + 10 * 86400000)
+      const scheduled = new Date(
+        Date.parse(reviewed.split("-").reverse().join("-")) + 10 * 86400000,
+      )
         .toISOString()
-        .slice(0, 10);
+        .slice(0, 10)
+        .split("-")
+        .reverse()
+        .join("-");
       await p.click("dialog .cta");
       assert.match(await p.innerText("#streak"), /Today/);
       assert.match(await p.innerText(".daily"), /Goal reached/);
@@ -52,7 +57,9 @@ const { chromium } = require("playwright"),
       await p.click("#calendar summary");
       await p.click("#earlier");
       await p.click("#now");
-      await p.click('[data-day="' + reviewed + '"]');
+      await p.click(
+        '[data-day="' + reviewed.split("-").reverse().join("-") + '"]',
+      );
       assert.match(await p.innerText("#dayDetail"), /Failed revision 1/);
       await fit();
       await p.click("#analytics");
@@ -93,6 +100,12 @@ const { chromium } = require("playwright"),
       await p.click("#analytics");
       await p.click(".daily>summary");
       await p.click("#add");
+      const first = p.locator("dialog [name=first_attempt]");
+      assert.match(await first.inputValue(), /^\d{2}-\d{2}-\d{4}$/);
+      await first.fill("31-02-2024");
+      assert.equal(await first.evaluate((e) => e.checkValidity()), false);
+      await first.fill("29-02-2024");
+      assert.equal(await first.evaluate((e) => e.checkValidity()), true);
       assert.equal(await p.locator("dialog [name=category]").count(), 0);
       await p.click("#close");
       await p.fill("#command", "Add #42 Trapping Rain Water hard");
@@ -134,9 +147,14 @@ const { chromium } = require("playwright"),
         }
         if (grade === "B") await p.selectOption("[name=outcome]", "solved");
         const date = await p.inputValue("dialog [name=date]");
-        const expected = new Date(Date.parse(date) + days * 86400000)
+        const expected = new Date(
+          Date.parse(date.split("-").reverse().join("-")) + days * 86400000,
+        )
           .toISOString()
-          .slice(0, 10);
+          .slice(0, 10)
+          .split("-")
+          .reverse()
+          .join("-");
         assert.equal(
           await p.innerText("#preview"),
           "Grade " + grade + " · Next review · " + expected,
@@ -271,7 +289,7 @@ const { chromium } = require("playwright"),
         assert.match(await items.first().innerText(), /Ordering 1/);
         assert.match(
           await items.last().innerText(),
-          /Last reviewed · 15 Apr 2025/,
+          /Last reviewed · 15-04-2025/,
         );
       }
       await p.click("#All");

@@ -54,10 +54,16 @@ const assert = require("node:assert/strict");
       const registration = {
         pushManager: {
           getSubscription: async () => null,
-          subscribe: async () => ({
-            endpoint: "https://example.invalid",
-            toJSON: () => ({ keys: {} }),
-          }),
+          subscribe: async () => {
+            if (!window.triedPush) {
+              window.triedPush = true;
+              throw Error("push service error");
+            }
+            return {
+              endpoint: "https://example.invalid",
+              toJSON: () => ({ keys: {} }),
+            };
+          },
         },
         showNotification: async () => {
           window.testAlert = true;
@@ -89,6 +95,16 @@ const assert = require("node:assert/strict");
     await p.evaluate(() => (location.hash = "#reminders"));
     await p.waitForSelector("dialog .cta");
     assert.match(await p.innerText("dialog"), /Daily reminders/);
+    await p.click("dialog .cta");
+    await p.waitForSelector('dialog .cta:text("Retry")');
+    assert.match(await p.innerText("dialog output"), /push service error/);
+    const download = p.waitForEvent("download");
+    await p.click("#calendarFile");
+    const file = await download;
+    assert.match(
+      require("fs").readFileSync(await file.path(), "utf8"),
+      /RRULE:FREQ=DAILY/,
+    );
     await p.click("dialog .cta");
     await p.waitForFunction(() => window.testAlert === true);
     assert.equal(changes.at(-1), "POST /rest/v1/dsa_push");

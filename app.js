@@ -78,7 +78,7 @@ function heat(data) {
           : Math.floor((Math.sin(i * 367) + 1) * 2.4);
       return (
         '<i title="' +
-        date +
+        displayDate(date) +
         " · " +
         n +
         '" style="background:' +
@@ -252,7 +252,7 @@ function draw() {
     history.replaceState(null, "", "#library");
   }
   fromTopics = false;
-  main.innerHTML = `<aside>${day()} / ${demo ? "SAMPLE DATA" : "CLOUD SYNC"}</aside><div class=row><h2>Practice dashboard</h2>${btn("add", "＋ Add problem", "cta")}</div>
+  main.innerHTML = `<aside>${displayDate(day())} / ${demo ? "SAMPLE DATA" : "CLOUD SYNC"}</aside><div class=row><h2>Practice dashboard</h2>${btn("add", "＋ Add problem", "cta")}</div>
 <section class=grid>${[
     ["Problems", rows.length],
     ["Due now", rows.filter(due).length],
@@ -376,7 +376,7 @@ function list() {
   }
   const items = a.map(
     (r, i) =>
-      `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(displayTitle(r))}</b></a> ${leetcode(r)}<br><small>${byReview ? "Last reviewed · " + (dates.get(r) ? displayDate(dates.get(r)) : unrevised(r) ? "Never" : "Unknown") + "<br>" : ""}First attempt · ${r.first_attempt ? displayDate(r.first_attempt) : "Unknown"}<br>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${esc(r.due_date || "—")}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
+      `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(displayTitle(r))}</b></a> ${leetcode(r)}<br><small>${byReview ? "Last reviewed · " + (dates.get(r) ? displayDate(dates.get(r)) : unrevised(r) ? "Never" : "Unknown") + "<br>" : ""}First attempt · ${r.first_attempt ? displayDate(r.first_attempt) : "Unknown"}<br>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${r.due_date ? displayDate(r.due_date) : "—"}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
   );
   if (filter === "Due") {
     const n = a.filter(due).length;
@@ -407,9 +407,13 @@ function popup(title, html, save, label = "Save") {
     "</button></form>";
   click("close", () => modal.close());
   $("dialog form").onsubmit = safe(async (e) => {
-    await save(Object.fromEntries(new FormData(e.target)));
+    const values = Object.fromEntries(new FormData(e.target));
+    for (const input of e.target.querySelectorAll("[data-date]"))
+      values[input.name] = parseDate(input.value) || "";
+    await save(values);
     modal.close();
   });
+  setupDates($("dialog form"));
   modal.showModal();
 }
 const field = (k, l, v = "", type = "text") =>
@@ -581,7 +585,7 @@ function review(r, g, blind = null) {
           ...r,
           category: f.category,
           revisions: [...r.revisions, f],
-          due_date: calculate(),
+          due_date: next(f.date, f.category),
         },
         r,
       );
@@ -608,23 +612,27 @@ function review(r, g, blind = null) {
     outcome.value = value === "A" ? "solved" : value === "C" ? "failed" : "";
   };
   rating.onchange();
-  function calculate() {
-    let f = new FormData($("dialog form")),
-      grade = f.get("category");
-    return grade === "Ungraded" ? "Choose a grade" : next(f.get("date"), grade);
-  }
-  $("dialog form").onchange = () =>
-    ($("#preview").textContent =
-      rating.value === "Ungraded"
+  const preview = () => {
+    const iso = parseDate($("dialog [name=date]").value);
+    $("#preview").textContent = !iso
+      ? "Enter a valid date in DD-MM-YYYY format."
+      : rating.value === "Ungraded"
         ? "Choose a grade to see the next date."
-        : "Grade " + rating.value + " · Next review · " + calculate());
-  $("dialog form").onchange();
+        : "Grade " +
+          rating.value +
+          " · Next review · " +
+          displayDate(next(iso, rating.value));
+  };
+  $("dialog form").oninput = $("dialog form").onchange = preview;
+  preview();
 }
 
 function download(data, name) {
   let a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([data]));
-  a.download = "DSA-" + day() + name;
+  a.href = URL.createObjectURL(
+    new Blob([data], { type: name.endsWith(".ics") ? "text/calendar" : "" }),
+  );
+  a.download = "DSA-" + displayDate(day()) + name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
@@ -858,16 +866,65 @@ async function restore(file, snapshotDate = null) {
 }
 async function notifications() {
   if (demo) return note("Sign in to enable reminders.");
-  if (
-    !("PushManager" in window) ||
-    !("Notification" in window) ||
-    !("serviceWorker" in navigator)
-  )
-    throw Error("Push unavailable. On iPhone install to Home Screen first.");
-  await navigator.serviceWorker.register("/sw.js");
-  const registration = await navigator.serviceWorker.ready;
-  let manager = registration.pushManager,
+  const fallback =
+    '<p><button type="button" id="calendarFile">Download calendar reminder</button><br><small>Import once into your calendar for a daily 08:30 IST alert, even with nothing due.</small></p>';
+  function bindCalendar() {
+    click("calendarFile", () => {
+      const now = new Date();
+      const stamp = (d) =>
+        d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+      const start = new Date(now);
+      start.setUTCHours(3, 0, 0, 0);
+      if (start <= now) start.setUTCDate(start.getUTCDate() + 1);
+      download(
+        [
+          "BEGIN:VCALENDAR",
+          "VERSION:2.0",
+          "PRODID:-//DSA Command Center//Practice//EN",
+          "BEGIN:VEVENT",
+          "UID:daily-practice@" + location.hostname,
+          "DTSTAMP:" + stamp(now),
+          "DTSTART:" + stamp(start),
+          "DURATION:PT15M",
+          "RRULE:FREQ=DAILY",
+          "SUMMARY:Check DSA revisions",
+          "URL:" + location.origin + "/",
+          "BEGIN:VALARM",
+          "TRIGGER:PT0S",
+          "ACTION:DISPLAY",
+          "DESCRIPTION:Check DSA revisions",
+          "END:VALARM",
+          "END:VEVENT",
+          "END:VCALENDAR",
+          "",
+        ].join("\r\n"),
+        "-reminder.ics",
+      );
+    });
+  }
+  let registration, manager, sub;
+  try {
+    if (
+      !("PushManager" in window) ||
+      !("Notification" in window) ||
+      !("serviceWorker" in navigator)
+    )
+      throw Error("Push unavailable. On iPhone install to Home Screen first.");
+    await navigator.serviceWorker.register("/sw.js");
+    registration = await navigator.serviceWorker.ready;
+    manager = registration.pushManager;
     sub = await manager.getSubscription();
+  } catch {
+    popup(
+      "Daily reminders",
+      "<p>Browser push unavailable. On iPhone, open from the Home Screen.</p>" +
+        fallback,
+      async () => {},
+      "Close",
+    );
+    bindCalendar();
+    return;
+  }
   let active =
     sub &&
     check(
@@ -878,7 +935,8 @@ async function notifications() {
     (active
       ? "<p>Enabled on this device.</p>"
       : "<p>Enable and allow notifications in this browser. You’ll receive a test notification.</p>") +
-      "<p>Reminders run around 08:30 IST (03:00 UTC) when reviews are due. They continue after sign-out until disabled.</p>",
+      "<p>Reminders run around 08:30 IST (03:00 UTC) when reviews are due. They continue after sign-out until disabled.</p>" +
+      (active ? "" : fallback),
     async () => {
       if (active) {
         check(await db.from("dsa_push").delete().eq("endpoint", sub.endpoint));
@@ -887,10 +945,19 @@ async function notifications() {
         if ((await Notification.requestPermission()) !== "granted")
           throw Error("Allow notifications in browser settings.");
         if (sub) await sub.unsubscribe();
-        let s = await manager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: config.push,
-        });
+        let s;
+        try {
+          s = await manager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: config.push,
+          });
+        } catch (error) {
+          $("dialog .cta").textContent = "Retry";
+          throw Error(
+            "Push registration failed. Check site notification permissions and try a regular Chrome or Edge window on another network. In Brave, enable Google services for push messaging and restart. " +
+              error.message,
+          );
+        }
         check(
           await db.from("dsa_push").insert({
             endpoint: s.endpoint,
@@ -916,6 +983,7 @@ async function notifications() {
     },
     active ? "Disable" : "Enable",
   );
+  if (!active) bindCalendar();
 }
 const changes = [];
 async function writeProblem(before, after) {
@@ -1479,7 +1547,7 @@ async function snapshots() {
       return JSON.stringify(data.problems);
     }
     click("copy" + i, async () =>
-      download(await read(), "-snapshot-" + s.saved_on + ".json"),
+      download(await read(), "-snapshot-" + displayDate(s.saved_on) + ".json"),
     );
     click("recover" + i, async () => {
       const content = await read();
@@ -1518,14 +1586,54 @@ function attempts(r) {
 }
 function displayDate(date) {
   if (!date) return "Unscheduled";
-  const d = new Date(date + "T12:00");
-  return isNaN(d)
-    ? "Unknown date"
-    : d.toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      });
+  return /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? date.split("-").reverse().join("-")
+    : "Unknown date";
+}
+function parseDate(value) {
+  if (!/^\d{2}-\d{2}-\d{4}$/.test(value)) return null;
+  const iso = value.split("-").reverse().join("-");
+  return day(new Date(iso + "T12:00")) === iso ? iso : null;
+}
+function setupDates(form) {
+  for (const input of form.querySelectorAll("input[type=date]")) {
+    const picker = input.cloneNode();
+    picker.removeAttribute("name");
+    picker.required = false;
+    picker.tabIndex = -1;
+    picker.style.cssText =
+      "position:absolute;opacity:0;width:1px;height:1px;pointer-events:none";
+    input.type = "text";
+    input.dataset.date = "";
+    input.placeholder = "DD-MM-YYYY";
+    input.maxLength = 10;
+    input.value = input.value ? displayDate(input.value) : "";
+    input.oninput = () => {
+      const iso = parseDate(input.value);
+      input.setCustomValidity(
+        input.value && !iso ? "Enter a valid date in DD-MM-YYYY format." : "",
+      );
+      picker.value = iso || "";
+    };
+    if (!picker.showPicker) continue;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "📅";
+    button.setAttribute(
+      "aria-label",
+      "Choose " + input.parentElement.textContent,
+    );
+    button.style.cssText =
+      "position:absolute;right:4px;bottom:4px;width:auto;margin:0;padding:6px;background:transparent;border:none";
+    input.parentElement.style.position = "relative";
+    input.style.paddingRight = "44px";
+    input.after(picker, button);
+    button.onclick = () => picker.showPicker();
+    picker.oninput = () => {
+      input.value = picker.value ? displayDate(picker.value) : "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+  }
 }
 function problemPage(r) {
   const events = attempts(r),
