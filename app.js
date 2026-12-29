@@ -660,9 +660,100 @@ const clean = ({
 function backup() {
   download(JSON.stringify(rows.map(clean), null, 2), ".json");
 }
+function addTracker(book) {
+  const sheet = book.addWorksheet("DSA Tracker");
+  const records = [...rows].sort(oldest).map((r) => {
+    const history = attempts(r);
+    return {
+      r,
+      failed: history.filter((x) => x.failed),
+      passed: history.filter((x) => !x.failed),
+    };
+  });
+  const slots = (key, label) =>
+    Array.from(
+      { length: Math.max(4, ...records.map((item) => item[key].length)) },
+      (_, i) => label + " " + (i + 1),
+    );
+  const failed = slots("failed", "Failed Revision");
+  const passed = slots("passed", "Successful Revision");
+  const headers = [
+    "Index",
+    "Problem",
+    ...failed,
+    "LeetCode #",
+    "Difficulty",
+    "First Attempt Date",
+    ...passed,
+    "Did by my own in first attempt",
+  ];
+  const date = (value) => (value ? new Date(value + "T00:00:00Z") : null);
+  const dates = (slots, events) => slots.map((_, i) => date(events[i]?.date));
+  sheet.addRow(headers);
+  records.forEach(({ r, failed: misses, passed: hits }, i) => {
+    const name = displayTitle(r) + (r.category ? " (" + r.category + ")" : "");
+    sheet.addRow([
+      i + 1,
+      name,
+      ...dates(failed, misses),
+      r.legacy["LeetCode #"] === "N/A" ? "N/A" : r.lc_number,
+      r.difficulty,
+      date(r.first_attempt),
+      ...dates(passed, hits),
+      r.solved_independently == null
+        ? null
+        : r.solved_independently
+          ? "Yes"
+          : "No",
+    ]);
+  });
+  sheet.views = [{ state: "frozen", xSplit: 2, ySplit: 1 }];
+  sheet.autoFilter = {
+    from: { row: 1, column: 1 },
+    to: { row: sheet.rowCount, column: headers.length },
+  };
+  sheet.getRow(1).height = 46;
+  headers.forEach((label, i) => {
+    const col = sheet.getColumn(i + 1);
+    col.width = i === 0 ? 10 : i === 1 ? 49 : label.startsWith("Did") ? 23 : 18;
+    const miss = label.startsWith("Failed"),
+      hit = label.startsWith("Successful");
+    if (miss || hit || label === "First Attempt Date")
+      col.numFmt = "dd-mm-yyyy";
+    const head = sheet.getCell(1, i + 1);
+    head.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    head.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: miss ? "FF993D40" : hit ? "FF166550" : "FF1F4E78" },
+    };
+    head.alignment = {
+      vertical: "middle",
+      horizontal: "center",
+      wrapText: true,
+    };
+    col.eachCell((cell, n) => {
+      if (n === 1) return;
+      cell.alignment = {
+        vertical: "middle",
+        horizontal: i === 1 ? "left" : "center",
+        wrapText: i === 1,
+      };
+      if (n % 2 === 0)
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "FFF0F5FA" },
+        };
+      if (miss || hit)
+        cell.font = { color: { argb: miss ? "FF993D40" : "FF166550" } };
+    });
+  });
+}
 async function excel() {
-  let book = new Excel.Workbook(),
-    s = book.addWorksheet("Problems"),
+  const book = new Excel.Workbook();
+  addTracker(book);
+  const s = book.addWorksheet("Problems", { state: "hidden" }),
     h = book.addWorksheet("Reviews");
   s.addRow(Object.keys(clean({})));
   h.addRow([
@@ -740,11 +831,15 @@ async function restore(file, snapshotDate = null) {
   else {
     let b = new Excel.Workbook();
     await b.xlsx.load(await file.arrayBuffer());
-    const master = parseMaster(b);
+    const master = b.getWorksheet("Problems") ? null : parseMaster(b);
     data = master || [];
     if (!master)
       for (let sheet of b.worksheets) {
-        if (sheet.name === "Unrevised" && b.getWorksheet("Problems")) continue;
+        if (
+          b.getWorksheet("Problems")?.getCell("A1").text === "lc_number" &&
+          sheet.name !== "Problems"
+        )
+          continue;
         let keys;
         sheet.eachRow((row) => {
           let cells = Array.from({ length: row.cellCount }, (_, i) => {

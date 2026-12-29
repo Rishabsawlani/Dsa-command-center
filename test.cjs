@@ -206,6 +206,17 @@ const { chromium } = require("playwright"),
         if (selector === "#excel") {
           const downloaded = new (require("exceljs").Workbook)();
           await downloaded.xlsx.load(buffer);
+          const firstSheet = downloaded.worksheets[0];
+          assert.equal(firstSheet.name, "DSA Tracker");
+          assert.equal(firstSheet.rowCount, 162);
+          assert.equal(firstSheet.getCell("B2").text, "Sample 1 (B)");
+          assert.equal(firstSheet.getCell("F1").text, "Failed Revision 4");
+          assert.equal(firstSheet.getCell("M1").text, "Successful Revision 4");
+          assert.equal(firstSheet.getCell("I2").numFmt, "dd-mm-yyyy");
+          assert.equal(
+            firstSheet.getCell("J2").value.toISOString().slice(0, 10),
+            "2025-01-05",
+          );
           assert.equal(downloaded.getWorksheet("Unrevised").rowCount, 7);
           assert.equal(
             downloaded.getWorksheet("Problems").getCell("B2").value,
