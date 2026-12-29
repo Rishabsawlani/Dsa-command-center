@@ -41,7 +41,7 @@ assert.deepEqual(
   w.mistakes.map((x) => x[0]),
   ["Implementation", "Untagged failure"],
 );
-assert.equal(mastery(rows, events, "2026-01-01"), 90);
+assert.equal(mastery(rows, events, "2026-01-01"), 80);
 assert.equal(mastery(rows, events, "2026-01-02"), 10);
 assert.equal(mastery([rows[1]], events, "2026-01-02"), null);
 assert.equal(
@@ -50,7 +50,28 @@ assert.equal(
     events,
     "2026-01-01",
   ),
-  45,
+  0,
+);
+for (const category of ["B", "C"]) {
+  for (const failed of [true, false]) {
+    const revision = { date: "2026-01-01", category, failed };
+    assert.equal(
+      mastery(
+        [{ revisions: [revision, revision, revision] }],
+        events,
+        revision.date,
+      ),
+      0,
+    );
+  }
+}
+assert.equal(
+  mastery(
+    [{ revisions: [{ date: "2026-01-01", failed: false }] }],
+    events,
+    "2026-01-01",
+  ),
+  null,
 );
 assert.equal(JSON.stringify(rows), before);
 console.log(

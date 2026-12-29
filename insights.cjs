@@ -62,24 +62,25 @@ function week(rows, attempts, start, end) {
     mistakes: [...mistakes].sort((a, b) => b[1].length - a[1].length),
   };
 }
-// Equal weight per reviewed problem. Historical reviews without a grade
-// get credit for the recorded outcome without inventing a grade.
+// Only explicit grades count. Never infer a grade from a historical outcome.
 function mastery(list, attempts, today) {
   let count = 0,
     sum = 0;
   for (const r of list) {
-    const events = attempts(r).filter((e) => e.date && e.date <= today);
+    const events = attempts(r).filter(
+      (e) => e.date && e.date <= today && ["A", "B", "C"].includes(e.category),
+    );
     if (!events.length) continue;
     const last = events.at(-1),
       recent = events.slice(-3);
-    const quality = last.failed ? 0 : last.category === "B" ? 0.7 : 1;
-    const consistency = recent.filter((x) => !x.failed).length / 3;
+    const quality = last.category === "A" ? 1 : 0;
+    const consistency = recent.filter((x) => x.category === "A").length / 3;
     const age = Math.max(
       0,
       (Date.parse(today) - Date.parse(last.date)) / 86400000,
     );
     const freshness =
-      last.failed || !Number.isFinite(age) ? 0 : Math.max(0, 1 - age / 90);
+      !quality || !Number.isFinite(age) ? 0 : Math.max(0, 1 - age / 90);
     sum += 50 * quality + 30 * consistency + 20 * freshness;
     count++;
   }

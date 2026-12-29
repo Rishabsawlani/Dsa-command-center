@@ -1101,7 +1101,7 @@ function topicPage() {
  ]
    .map(([k, n]) => `<article><small>${k}</small><b>${n}</b></article>`)
    .join("")}</div>
- <details class="masteryInfo"><summary>How is mastery estimated?</summary><p>Each reviewed problem contributes equally. Its latest result earns 50 points for a successful A or an ungraded success, 35 for a successful B and zero for a failure. Each success among the last three reviews adds 10 points. A successful latest review adds up to 20 more, fading to zero after 90 days. Unrevised problems are excluded. Check the revised count for context.</p></details>
+ <details class="masteryInfo"><summary>How is mastery estimated?</summary><p>Only A counts toward mastery. B and C earn zero even when marked solved. A latest grade of A earns 50 points plus up to 20 for recency, fading over 90 days. Each A in the last three graded reviews adds 10 points. Scores are averaged across problems with graded reviews. Ungraded attempts are excluded. Saved outcomes still determine the separate review success rate.</p></details>
  <div class="topicTools"><input type="search" id="topicSearch" aria-label="Find a topic" placeholder="Find a topic, e.g. sliding window" value="${esc(topicSearch)}"><select id="topicSort" aria-label="Sort topics">${["Problems", "Unrevised", "Most failures", "Lowest success", "Lowest mastery", "Name"].map((x) => `<option ${x === topicSort ? "selected" : ""}>${x}</option>`).join("")}</select></div>
  <div id="topicResults"></div><p><small>Based on LeetCode tags and title matches. Topics indicate relevant techniques, not verified mastery. Rates use review attempts only. A dash means no reviews yet.</small></p></section>`;
   function render() {
