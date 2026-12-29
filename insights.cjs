@@ -67,9 +67,19 @@ function mastery(list, attempts, today) {
   let count = 0,
     sum = 0;
   for (const r of list) {
-    const events = attempts(r).filter(
-      (e) => e.date && e.date <= today && ["A", "B", "C"].includes(e.category),
-    );
+    const history = attempts(r).filter((e) => e.date && e.date <= today);
+    const graded = (e) => ["A", "B", "C"].includes(e.category);
+    const events = history.filter(graded);
+    // The original title preserves the imported grade after later reviews.
+    // Count it once, before the first explicitly graded review.
+    const first = history.findIndex(graded);
+    const original = history
+      .slice(0, first < 0 ? history.length : first)
+      .at(-1);
+    const marker = r.legacy?.Problem?.match?.(/\(([ABC])\)\s*$/)?.[1];
+    const initial = events.length ? marker : (r.category ?? marker);
+    if (original && ["A", "B", "C"].includes(initial))
+      events.unshift({ date: original.date, category: initial });
     if (!events.length) continue;
     const last = events.at(-1),
       recent = events.slice(-3);
