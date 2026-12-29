@@ -55,6 +55,37 @@ const result = plan(
 assert.equal(result.done, 1);
 assert.deepEqual(
   result.picks.map((x) => x.r.lc_number),
-  [2, 1, 3, 4],
+  [4, 1, 2, 3],
 );
 console.log("Streak and plan checks passed");
+
+const priorities = [
+  "A Easy",
+  "A Medium",
+  "A Hard",
+  "C Easy",
+  "B Easy",
+  "A Easy",
+  "A Hard",
+].map((item, i) => {
+  const [category, difficulty] = item.split(" ");
+  return {
+    lc_number: i,
+    category,
+    difficulty,
+    first_attempt: "2025-03-01",
+    revisions: i === 5 ? [] : [{ date: "2025-06-0" + (i + 1) }],
+    due_date: i === 6 ? "2026-01-04" : null,
+  };
+});
+const ordered = plan(
+  priorities,
+  today,
+  6,
+  (r) => r.revisions,
+  (d) => shift(d, 30),
+);
+assert.deepEqual(
+  ordered.picks.map((p) => p.r.lc_number),
+  [5, 3, 4, 2, 1, 0],
+);

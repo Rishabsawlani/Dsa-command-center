@@ -32,23 +32,27 @@ function plan(rows, today, goal, attempts, next) {
     if (r.due_date > today || last?.date >= today || r.first_attempt >= today)
       continue;
     const date = last?.date || r.first_attempt;
-    let rank, reason;
-    if (r.due_date) {
-      rank = 0;
-      reason = r.due_date === today ? "Due today" : "Overdue";
-    } else if (!date) continue;
-    else if (last && r.category && next(date, r.category) > today) continue;
-    else if (last?.failed) {
-      rank = 1;
-      reason = "Last review failed";
-    } else if (!last) {
-      rank = 2;
-      reason = "Never reviewed";
-    } else {
-      rank = 2;
-      reason = "Last reviewed";
-    }
-    candidates.push({ r, reason, rank, date: r.due_date || date });
+    if (!date && !r.due_date) continue;
+    if (!r.due_date && last && r.category && next(date, r.category) > today)
+      continue;
+    const rank = !last
+      ? 0
+      : r.category !== "A"
+        ? 1
+        : ({ Hard: 2, Medium: 3, Easy: 4 }[r.difficulty] ?? 4);
+    const reason = !last
+      ? "Never reviewed"
+      : (r.category || "Ungraded") +
+        " · " +
+        (r.difficulty || "Unknown") +
+        " · " +
+        (r.due_date ? "Due" : "Last reviewed");
+    candidates.push({
+      r,
+      reason,
+      rank,
+      date: !last ? date || r.due_date : r.due_date || date,
+    });
   }
   candidates.sort(
     (a, b) =>

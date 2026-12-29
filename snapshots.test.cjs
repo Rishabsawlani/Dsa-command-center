@@ -46,8 +46,30 @@ const assert = require("node:assert/strict");
             ? { problems: [sample] }
             : [{ saved_on: "2025-01-01", total: 1 }],
         );
+      if (url.pathname === "/rest/v1/dsa_push") return send([]);
       if (url.pathname === "/rest/v1/problems") return send([sample]);
       return route.abort();
+    });
+    await p.addInitScript(() => {
+      const registration = {
+        pushManager: {
+          getSubscription: async () => null,
+          subscribe: async () => ({
+            endpoint: "https://example.invalid",
+            toJSON: () => ({ keys: {} }),
+          }),
+        },
+        showNotification: async () => {
+          window.testAlert = true;
+        },
+      };
+      Object.defineProperty(navigator, "serviceWorker", {
+        value: {
+          register: async () => registration,
+          ready: Promise.resolve(registration),
+        },
+      });
+      window.Notification.requestPermission = async () => "granted";
     });
     await p.goto("http://127.0.0.1:8022");
     await p.fill("[name=email]", "test@example.invalid");
@@ -64,6 +86,13 @@ const assert = require("node:assert/strict");
     await p.click("dialog .cta");
     await p.waitForSelector("dialog", { state: "hidden" });
     assert.deepEqual(changes, ["POST /rest/v1/problems"]);
+    await p.evaluate(() => (location.hash = "#reminders"));
+    await p.waitForSelector("dialog .cta");
+    assert.match(await p.innerText("dialog"), /Daily reminders/);
+    await p.click("dialog .cta");
+    await p.waitForFunction(() => window.testAlert === true);
+    assert.equal(changes.at(-1), "POST /rest/v1/dsa_push");
+    console.log("Mock notification activation passed");
     console.log("Mock backup preview, cancel and explicit restore passed");
   } finally {
     await browser.close();

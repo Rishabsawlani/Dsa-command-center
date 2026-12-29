@@ -25,7 +25,7 @@ function week(rows, attempts, start, end) {
       added++;
     }
     let previous = null;
-    for (const x of attempts(r)) {
+    for (const x of gradeHistory(r, attempts(r))) {
       if (inside(x.date)) {
         active.add(x.date);
         reviewed.add(r.lc_number);
@@ -62,23 +62,26 @@ function week(rows, attempts, start, end) {
     mistakes: [...mistakes].sort((a, b) => b[1].length - a[1].length),
   };
 }
-// Only explicit grades count. Never infer a grade from a historical outcome.
+// Read-only projection. Keep the original workbook and review events intact.
+function gradeHistory(r, history) {
+  const valid = (g) => ["A", "B", "C"].includes(g);
+  const first = history.findIndex((x) => valid(x.category));
+  const index = (first < 0 ? history.length : first) - 1;
+  if (index < 0) return history;
+  const marker = r.legacy?.Problem?.match?.(/\(([ABC])\)\s*$/)?.[1];
+  const initial =
+    first < 0
+      ? (r.category ?? marker)
+      : (history[first].previousGrade ?? marker);
+  if (!valid(initial)) return history;
+  return history.map((x, i) => (i === index ? { ...x, category: initial } : x));
+}
 function mastery(list, attempts, today) {
   let sum = 0;
   for (const r of list) {
-    const history = attempts(r).filter((e) => e.date && e.date <= today);
-    const graded = (e) => ["A", "B", "C"].includes(e.category);
-    const events = history.filter(graded);
-    // The original title preserves the imported grade after later reviews.
-    // Count it once, before the first explicitly graded review.
-    const first = history.findIndex(graded);
-    const original = history
-      .slice(0, first < 0 ? history.length : first)
-      .at(-1);
-    const marker = r.legacy?.Problem?.match?.(/\(([ABC])\)\s*$/)?.[1];
-    const initial = events.length ? marker : (r.category ?? marker);
-    if (original && ["A", "B", "C"].includes(initial))
-      events.unshift({ date: original.date, category: initial });
+    const events = gradeHistory(r, attempts(r)).filter(
+      (e) => e.date && e.date <= today && ["A", "B", "C"].includes(e.category),
+    );
     if (!events.length) continue;
     const last = events.at(-1),
       recent = events.slice(-3);
@@ -94,4 +97,4 @@ function mastery(list, attempts, today) {
   }
   return list.length ? Math.round(sum / list.length) : null;
 }
-module.exports = { week, mastery, reasons };
+module.exports = { week, mastery, reasons, gradeHistory };

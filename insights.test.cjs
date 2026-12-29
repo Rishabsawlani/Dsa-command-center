@@ -122,3 +122,31 @@ const untouched = Array.from({ length: 9 }, () => ({ revisions: [] }));
 assert.equal(mastery([old, ...untouched], events, today), 8);
 assert.equal(mastery(untouched, events, today), 0);
 assert.equal(mastery([], events, today), null);
+const promoted = {
+  legacy: { Problem: "Two Sum" },
+  category: "B",
+  revisions: [
+    { date: "2025-11-01", failed: false },
+    { date: "2026-01-02", previousGrade: "A", category: "B", failed: true },
+  ],
+};
+const savedHistory = JSON.stringify(promoted);
+assert.equal(mastery([promoted], events, today), 10);
+assert.equal(week([promoted], events, today, today).down, 1);
+assert.equal(
+  week(
+    [
+      {
+        ...promoted,
+        legacy: { Problem: "Original(C)" },
+        revisions: [promoted.revisions[0], { date: today, category: "B" }],
+      },
+    ],
+    events,
+    today,
+    today,
+  ).up,
+  1,
+);
+assert.equal(JSON.stringify(promoted), savedHistory);
+console.log("Imported grade transitions passed");

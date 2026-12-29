@@ -1,4 +1,4 @@
-import { week, mastery, reasons } from "./insights.cjs";
+import { week, mastery, reasons, gradeHistory } from "./insights.cjs";
 import { groupTopics, summarize } from "./topics.cjs";
 import { plan, streak } from "./practice.cjs";
 import slugs from "./slugs.json";
@@ -225,6 +225,10 @@ function draw() {
     login();
   });
   sideMenu();
+  if (location.hash === "#reminders") {
+    history.replaceState(null, "", "#library");
+    safe(notifications)();
+  }
   if (location.hash !== "#blind") {
     clearInterval(clockTimer);
     if (running !== null) pauseClock();
@@ -372,7 +376,7 @@ function list() {
   }
   const items = a.map(
     (r, i) =>
-      `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(r.title)}</b></a> ${leetcode(r)}<br><small>${byReview ? "Last reviewed · " + (dates.get(r) ? displayDate(dates.get(r)) : unrevised(r) ? "Never" : "Unknown") + "<br>" : ""}First attempt · ${r.first_attempt ? displayDate(r.first_attempt) : "Unknown"}<br>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${esc(r.due_date || "—")}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
+      `<div class="row item"><span class="badge ${esc(r.category)}">${esc(r.category || "—")}</span><div><a href="#problem/${r.lc_number}"><b>${r.legacy["LeetCode #"] === "N/A" ? "Tracker " + esc(r.legacy.Index) : "#" + r.lc_number} &nbsp;${esc(displayTitle(r))}</b></a> ${leetcode(r)}<br><small>${byReview ? "Last reviewed · " + (dates.get(r) ? displayDate(dates.get(r)) : unrevised(r) ? "Never" : "Unknown") + "<br>" : ""}First attempt · ${r.first_attempt ? displayDate(r.first_attempt) : "Unknown"}<br>${esc(r.difficulty)} · ${r.revisions.length} reviews · ${r.revisions.filter((x) => x.failed ?? x.category === "C").length} failed · ${due(r) ? "<em>Due" : "Due"} ${esc(r.due_date || "—")}${due(r) ? "</em>" : ""}</small></div>${btn("e" + i, "Edit", "link") + btn("r" + i, "Review")}</div>`,
   );
   if (filter === "Due") {
     const n = a.filter(due).length;
@@ -464,12 +468,15 @@ async function save(r, old) {
         : "Edit",
   );
 }
+function displayTitle(r) {
+  return r.legacy?.Problem ? r.title.replace(/\s*\([ABC]\)\s*$/, "") : r.title;
+}
 function edit(r) {
   let old = rows.includes(r) ? r : null;
   popup(
     old ? "Edit problem" : "Add problem",
     field("lc_number", "LeetCode number", r.lc_number, "number") +
-      field("title", "Title", r.title) +
+      field("title", "Title", old ? displayTitle(r) : r.title) +
       select("difficulty", "Difficulty", r.difficulty, [
         "Easy",
         "Medium",
@@ -500,6 +507,7 @@ function edit(r) {
       (old ? "<button type=button id=delete>Delete problem</button>" : ""),
     async (f) => {
       let { result, notes, ...data } = f;
+      if (old && data.title === displayTitle(old)) data.title = old.title;
       await save(
         {
           ...data,
@@ -532,7 +540,7 @@ function review(r, g, blind = null) {
   popup(
     "Review #" + r.lc_number,
     "<p>" +
-      esc(r.title) +
+      esc(displayTitle(r)) +
       "</p>" +
       (r.category
         ? `<small>Previous grade · ${esc(r.category)}${r.category === "C" ? " · Solved it? Choose A or B." : ""}</small>`
@@ -553,6 +561,12 @@ function review(r, g, blind = null) {
       if (f.category === "B" && !["solved", "failed"].includes(f.outcome))
         throw Error("Choose the result for B.");
       f.failed = f.outcome === "failed";
+      if (
+        r.category &&
+        r.revisions.length &&
+        !r.revisions.some((x) => x.category)
+      )
+        f.previousGrade = r.category;
       if (!f.mistake || f.category === "A") delete f.mistake;
       if (blind) {
         f.blind = true;
@@ -844,10 +858,15 @@ async function restore(file, snapshotDate = null) {
 }
 async function notifications() {
   if (demo) return note("Sign in to enable reminders.");
-  if (!("PushManager" in window))
+  if (
+    !("PushManager" in window) ||
+    !("Notification" in window) ||
+    !("serviceWorker" in navigator)
+  )
     throw Error("Push unavailable. On iPhone install to Home Screen first.");
   await navigator.serviceWorker.register("/sw.js");
-  let manager = (await navigator.serviceWorker.ready).pushManager,
+  const registration = await navigator.serviceWorker.ready;
+  let manager = registration.pushManager,
     sub = await manager.getSubscription();
   let active =
     sub &&
@@ -856,7 +875,10 @@ async function notifications() {
     ).length;
   popup(
     "Daily reminders",
-    "<p>Get a push notification on this device when reviews are due, around 03:00 UTC daily. Reminders continue after sign-out until disabled.</p>",
+    (active
+      ? "<p>Enabled on this device.</p>"
+      : "<p>Enable and allow notifications in this browser. You’ll receive a test notification.</p>") +
+      "<p>Reminders run around 08:30 IST (03:00 UTC) when reviews are due. They continue after sign-out until disabled.</p>",
     async () => {
       if (active) {
         check(await db.from("dsa_push").delete().eq("endpoint", sub.endpoint));
@@ -876,6 +898,19 @@ async function notifications() {
             zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           }),
         );
+      }
+      if (!active) {
+        try {
+          await registration.showNotification("DSA Command Center", {
+            body: "Daily reminders enabled on this device.",
+            tag: "dsa-confirm",
+          });
+        } catch {
+          note(
+            "Device registered. Check your notification settings if no alert appears.",
+          );
+          return;
+        }
       }
       note(active ? "Reminders off" : "Reminders enabled");
     },
@@ -931,7 +966,7 @@ function undo() {
   const { before, after, action } = entry;
   popup(
     "Undo " + action.toLowerCase() + "?",
-    `<p>${esc((before || after).title)}</p><p>${before ? (after ? "Restore the previous grade, review history and problem details." : "Restore this problem and its history.") : "Remove this newly added problem."}</p><small>Up to 10 changes in this tab. Reloading, signing out or importing clears undo history.</small>`,
+    `<p>${esc(displayTitle(before || after))}</p><p>${before ? (after ? "Restore the previous grade, review history and problem details." : "Restore this problem and its history.") : "Remove this newly added problem."}</p><small>Up to 10 changes in this tab. Reloading, signing out or importing clears undo history.</small>`,
     async () => {
       if (entry !== changes.at(-1)) throw Error("Undo history changed.");
       await writeProblem(after, before);
@@ -972,8 +1007,8 @@ function summary() {
  <section id="metrics" ${statsOpen ? "" : "hidden"}>${statsOpen ? analytics(s) : ""}</section>
  <details class="daily" ${planOpen ? "open" : ""}><summary>Today’s plan <span>${done} / ${target} reviewed</span></summary>
  <div class="row"><label>Daily goal <select id="goal">${[1, 2, 3, 4, 5].map((n) => `<option ${n === target ? "selected" : ""}>${n}</option>`).join("")}</select></label><small>Counts distinct problems reviewed today</small></div>
- ${picks.map(({ r, reason, date }) => `<div class="pick"><div><a href="#problem/${r.lc_number}">${esc(r.title)}</a><br><small>${reason} · ${displayDate(date)}</small> ${leetcode(r)}</div>${btn("pick" + r.lc_number, "Review")}</div>`).join("") || "<p>" + (done >= target ? "Goal reached. Your next plan starts tomorrow." : "No more eligible problems today.") + "</p>"}
- <details><summary>Why these problems?</summary><p>First, due problems by earliest deadline. Then unscheduled problems whose last review failed. Remaining spots go to the oldest first attempts or last reviews. We skip future deadlines, today’s practice and graded reviews still inside their 30/10/7-day interval. Saving a review updates its grade and deadline.</p></details></details>`;
+ ${picks.map(({ r, reason, date }) => `<div class="pick"><div><a href="#problem/${r.lc_number}">${esc(displayTitle(r))}</a><br><small>${reason} · ${displayDate(date)}</small> ${leetcode(r)}</div>${btn("pick" + r.lc_number, "Review")}</div>`).join("") || "<p>" + (done >= target ? "Goal reached. Your next plan starts tomorrow." : "No more eligible problems today.") + "</p>"}
+ <details><summary>Why these problems?</summary><p>Unrevised problems come first, oldest attempt first. Next come B and C together, then A in Hard, Medium, Easy order. Within each group, earlier due dates or last reviews come first. We skip future deadlines, today’s practice and graded reviews still inside their 30/10/7-day interval. Saving a review updates its grade and deadline.</p></details></details>`;
 }
 function bindSummary() {
   bindCalendar();
@@ -1022,8 +1057,8 @@ function analytics(s) {
     [
       "C → B → A",
       records.filter(
-        ({ events }) =>
-          events.reduce(
+        ({ r, events }) =>
+          gradeHistory(r, events).reduce(
             (i, x) => (i < 3 && x.category === "CBA"[i] ? i + 1 : i),
             0,
           ) === 3,
@@ -1051,7 +1086,7 @@ function analytics(s) {
  <p>${["Easy", "Medium", "Hard"].map((k) => k + " " + rows.filter((r) => r.difficulty === k).length).join(" · ")}<br>${["A", "B", "C", null].map((k) => (k || "Ungraded") + " " + rows.filter((r) => r.category === k).length).join(" · ")}</p>
  <h3>Monthly practice</h3><small><em>New problems</em> / <span class="blue">Reviews</span></small>
  ${months.map(([month, a, b]) => `<div class="month">${month}<span><i style="width:${(100 * a) / max}%"></i><i style="width:${(100 * b) / max}%"></i></span><small>${a} / ${b}</small></div>`).join("")}
- <h3>Most failed reviews</h3>${frequent.map(({ r, n }) => `<div class="pick"><a href="#problem/${r.lc_number}">${esc(r.title)}</a><small>${n} failed</small></div>`).join("") || "<p>No failed reviews recorded.</p>"}
+ <h3>Most failed reviews</h3>${frequent.map(({ r, n }) => `<div class="pick"><a href="#problem/${r.lc_number}">${esc(displayTitle(r))}</a><small>${n} failed</small></div>`).join("") || "<p>No failed reviews recorded.</p>"}
  <p>${Object.entries(meanings)
    .map(([k, v]) => k + " · " + v)
    .join("<br>")}</p>
@@ -1163,7 +1198,7 @@ function topicPage() {
       .sort(oldest);
     $("#topicDetail").innerHTML =
       `<div class="row"><h3>${esc(t.name)}</h3>${btn("closeTopic", "Close", "link")}</div><nav>${["All", "Revised", "Unrevised", "With failures"].map((x) => `<button data-kind="${x}" class="${x === topicFilter ? "cta" : ""}">${x}</button>`).join("")}</nav>
-   <div class="topicList">${matches.map((r) => `<div class="pick"><div><a href="#problem/${r.lc_number}">${esc(r.title)}</a> ${leetcode(r)}<br><small>${r.revisions.length} reviews · ${attempts(r).filter((x) => x.failed).length} failed · ${latestReview(r) ? "Last reviewed " + displayDate(latestReview(r)) : "First attempt " + displayDate(r.first_attempt)}</small></div>${btn("topicReview" + r.lc_number, "Review")}</div>`).join("") || "<p>No problems in this group.</p>"}</div>`;
+   <div class="topicList">${matches.map((r) => `<div class="pick"><div><a href="#problem/${r.lc_number}">${esc(displayTitle(r))}</a> ${leetcode(r)}<br><small>${r.revisions.length} reviews · ${attempts(r).filter((x) => x.failed).length} failed · ${latestReview(r) ? "Last reviewed " + displayDate(latestReview(r)) : "First attempt " + displayDate(r.first_attempt)}</small></div>${btn("topicReview" + r.lc_number, "Review")}</div>`).join("") || "<p>No problems in this group.</p>"}</div>`;
     click("closeTopic", () => {
       selectedTopic = "";
       render();
@@ -1253,7 +1288,7 @@ function bindCalendar() {
         .get(d)
         ?.map(
           ({ r, label }) =>
-            `<div class="pick"><a href="#problem/${r.lc_number}">${esc(r.title)}</a><small>${esc(label)}</small></div>`,
+            `<div class="pick"><a href="#problem/${r.lc_number}">${esc(displayTitle(r))}</a><small>${esc(label)}</small></div>`,
         )
         .join("") || "<p>No practice recorded on this date.</p>");
   }
@@ -1337,7 +1372,7 @@ function weekPage() {
      "",
    )}</tbody></table><p><small>Grade changes compare consecutive graded reviews. Timed practice counts saved timers only.</small></p></article>
  <article><div class="row"><h3>Mistake analysis</h3>${btn("mistakeRange", allMistakes ? "Show selected week" : "Show all time", "link")}</div><small>${allMistakes ? "All time" : range(start, end)}</small><p>Open a reason to revisit the problems. Failures without a recorded reason stay untagged.</p>
- ${(allMistakes ? week(rows, attempts, "0001-01-01", today) : current).mistakes.map(([reason, items]) => `<details><summary>${esc(reason)} · ${items.length}</summary>${items.map(({ r, x }) => `<div class="pick"><a href="#problem/${r.lc_number}">${esc(r.title)}</a><small>${displayDate(x.date)} · ${x.failed ? "Failed" : "Solved"}</small></div>`).join("")}</details>`).join("") || "<small>No mistakes recorded for these dates.</small>"}</article></section>`;
+ ${(allMistakes ? week(rows, attempts, "0001-01-01", today) : current).mistakes.map(([reason, items]) => `<details><summary>${esc(reason)} · ${items.length}</summary>${items.map(({ r, x }) => `<div class="pick"><a href="#problem/${r.lc_number}">${esc(displayTitle(r))}</a><small>${displayDate(x.date)} · ${x.failed ? "Failed" : "Solved"}</small></div>`).join("")}</details>`).join("") || "<small>No mistakes recorded for these dates.</small>"}</article></section>`;
   for (const [id, delta, label] of [
     ["olderWeek", 1, "Previous week"],
     ["newerWeek", -1, "Next week"],
@@ -1501,7 +1536,7 @@ function problemPage(r) {
       : "LeetCode #" + r.lc_number;
   main.innerHTML = `<section class="problem"><a class="back" href="${fromTopics ? "#topics" : "#library"}">← ${fromTopics ? "Topics" : "Problem library"}</a>
  <div class="row"><aside>${code} · ${esc(r.difficulty)}</aside><span class="badge ${esc(r.category)}">${r.category ? "Grade " + esc(r.category) : "Ungraded"}</span></div>
- <h2 tabindex="-1">${esc(r.title)}</h2>
+ <h2 tabindex="-1">${esc(displayTitle(r))}</h2>
  <div class="row"><p>Next review · ${displayDate(r.due_date)}</p><nav>${leetcode(r)}${btn("modify", "Edit") + btn("log", "Log review", "cta")}</nav></div>
  <div class="grid">${[
    ["Reviews", events.length],

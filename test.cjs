@@ -205,10 +205,10 @@ const { chromium } = require("playwright"),
       }
       const sample = {
         lc_number: 208,
-        title: "Trie test",
+        title: "Trie test(A)",
         difficulty: "Medium",
         category: "A",
-        legacy: {},
+        legacy: { Problem: "Trie test(A)" },
         first_attempt: "2026-05-09",
         solved_independently: false,
         due_date: null,
@@ -227,6 +227,8 @@ const { chromium } = require("playwright"),
       });
       await p.click("dialog .cta");
       await p.fill("#search", "Trie test");
+      assert.doesNotMatch(await p.innerText("#list"), /Trie test\(A\)/);
+      assert.equal(await p.innerText(".item .badge"), "A");
       await p.click('.item a[href^="#"]');
       await p.waitForSelector(".timeline");
       await fit();

@@ -15,7 +15,7 @@ The one-time import requires a matching verified email. The app preserves raw ma
 
 ## Daily practice
 
-Open Today’s plan to set a local goal of 1–5 distinct reviews (default 3). The client ranks overdue and due items by deadline, then unscheduled failed attempts, then other unscheduled work by oldest practice date. It skips future deadlines and problems practiced today. Previously graded unscheduled problems must have waited at least their grade interval. Recommendations alone never modify the database.
+Open Today’s plan to set a local goal of 1–5 distinct reviews (default 3). The client ranks unrevised problems first, then B and C, then A by Hard, Medium and Easy. Due remains a separate chronological list. It skips future deadlines and problems practiced today. Previously graded unscheduled problems must have waited at least their grade interval. Recommendations alone never modify the database.
 
 Each review replaces the current grade and schedules from the chosen review date. A means a fully correct independent implementation (30 days). B means a known approach with implementation trouble (10 days). C means a partial approach or little to no implementation (7 days). B records the final outcome separately. C is always failed. A successful retry of a C is graded A or B. Future dates appear under Upcoming in Due. Old reviews without explicit outcomes retain the previous display convention.
 
