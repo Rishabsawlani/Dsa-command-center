@@ -286,7 +286,7 @@ function draw() {
 <section class=grid>${[
     ["Problems", rows.length],
     ["Due now", rows.filter(due).length],
-    ["Revisions", rows.flatMap((r) => r.revisions).length],
+    ["Reviews", rows.flatMap((r) => r.revisions).length],
   ]
     .map(
       ([k, v]) => "<article><small>" + k + "</small><b>" + v + "</b></article>",

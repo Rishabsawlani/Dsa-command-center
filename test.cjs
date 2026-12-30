@@ -21,6 +21,26 @@ const { chromium } = require("playwright"),
       await p.waitForSelector("#demo");
       await fit();
       await p.click("#demo");
+      const reviewLabel = p
+        .locator("main > .grid article")
+        .nth(2)
+        .locator("small");
+      assert.equal(await reviewLabel.innerText(), "Reviews");
+      assert.equal(await p.innerText("#Due"), "Due");
+      await p.click("#C");
+      assert.equal(await p.innerText("#C"), "C");
+      assert.equal(await reviewLabel.innerText(), "Reviews");
+      assert.equal(await p.locator(".item .badge").first().innerText(), "C");
+      for (const selector of ["#Due", "#C", ".item .badge", "#command"]) {
+        assert.equal(
+          await p
+            .locator(selector)
+            .first()
+            .evaluate((el) => el.translate),
+          false,
+        );
+      }
+      await p.click("#All");
       await fit();
       assert.equal(
         await p.getAttribute('.item a.lc[href*="two-sum/"]', "href"),
