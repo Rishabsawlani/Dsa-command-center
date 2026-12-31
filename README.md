@@ -88,6 +88,8 @@ B and C earn no points themselves. An earlier A can still earn consistency point
 
 ## Reminders, sync and recovery
 
+Open [Settings](https://dsa-command-center-rs.vercel.app/#settings) from the navigation bar for password changes, reminders, sync, exports and recovery.
+
 **[Daily reminders](https://dsa-command-center-rs.vercel.app/#reminders)** run around 08:30 IST (03:00 UTC) when reviews are due. Enable notifications on each device and allow browser permission. Reminders can continue after sign-out until disabled. On iPhone, open the app from the Home Screen. The downloadable calendar alternative repeats daily, even when nothing is due.
 
 | Tool | When to use it |

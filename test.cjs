@@ -215,6 +215,17 @@ const { chromium } = require("playwright"),
         assert.ok((await row.innerText()).includes(failures + " failed"));
         assert.equal(await row.locator(".badge").innerText(), grade);
       }
+      const settings = async () => {
+        await p.click('#sideMenu a[href="#settings"]');
+        await p.waitForSelector("#excel");
+        await fit();
+      };
+      const home = async () => {
+        await p.click('#sideMenu a[href="#library"]');
+        await p.waitForSelector("#search");
+      };
+      assert.equal(await p.locator("#excel").count(), 0);
+      await settings();
       const book = new (require("exceljs").Workbook)();
       const tracker = book.addWorksheet("Practice");
       tracker.addRow([
@@ -242,8 +253,10 @@ const { chromium } = require("playwright"),
       await p.waitForSelector("dialog .cta");
       assert.match(await p.innerText("dialog"), /154 problems/);
       await p.click("dialog .cta");
+      await home();
       await p.fill("#search", "");
       assert.equal(await p.locator(".item").count(), 161);
+      await settings();
       for (let selector of ["#excel", "#backup"]) {
         let [download] = await Promise.all([
           p.waitForEvent("download"),
@@ -306,6 +319,7 @@ const { chromium } = require("playwright"),
         buffer: Buffer.from(JSON.stringify([sample])),
       });
       await p.click("dialog .cta");
+      await home();
       await p.fill("#search", "Trie test");
       assert.doesNotMatch(await p.innerText("#list"), /Trie test\(A\)/);
       assert.equal(await p.innerText(".item .badge"), "A");
@@ -325,6 +339,7 @@ const { chromium } = require("playwright"),
       await p.goBack();
       await p.waitForSelector("#search");
       assert.equal(await p.inputValue("#search"), "Trie test");
+      await settings();
       const fixtures = ["A", "B", "C"].flatMap((category, i) =>
         [0, 1].map((j) => ({
           ...sample,
@@ -343,6 +358,7 @@ const { chromium } = require("playwright"),
         buffer: Buffer.from(JSON.stringify(fixtures)),
       });
       await p.click("dialog .cta");
+      await home();
       await p.fill("#search", "Ordering");
       for (const grade of ["A", "B", "C"]) {
         await p.click("#" + grade);

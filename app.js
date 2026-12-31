@@ -254,14 +254,18 @@ function draw() {
     query = "";
     login();
   });
+  const reminders = location.hash === "#reminders";
+  if (reminders) history.replaceState(null, "", "#settings");
   sideMenu();
-  if (location.hash === "#reminders") {
-    history.replaceState(null, "", "#library");
-    safe(notifications)();
-  }
   if (location.hash !== "#blind") {
     clearInterval(clockTimer);
     if (running !== null) pauseClock();
+  }
+  if (location.hash === "#settings") {
+    fromTopics = false;
+    settingsPage();
+    if (reminders) safe(notifications)();
+    return;
   }
   if (location.hash === "#weekly") {
     fromTopics = false;
@@ -297,7 +301,7 @@ ${summary()}<form class=row><input id=command placeholder="Revised #1 as A" requ
 
 <div class=row style="margin-top:24px"><h3>Problem library</h3><nav>${tabs.map((v) => btn(v, tabLabel(v), filter === v ? "cta" : "")).join("")}</nav></div>
 <input id=search placeholder="Search by title or number" value="${esc(query)}"><section id=list></section>
-<nav class=tools>${btn("refresh", "Sync") + (!demo ? btn("password", "Change password") : "") + btn("notify", "Daily reminders") + btn("excel", "Export Excel") + btn("backup", "Backup JSON") + btn("restore", "Import / restore") + (demo ? "" : btn("snapshots", "Auto backups"))}</nav><input hidden type=file accept=".json,.xlsx"><p><small>— Ungraded · A (${intervals.A} days) &nbsp; B (${intervals.B} days) &nbsp; C (${intervals.C} days). Each interval starts on the review date.</small></p>`;
+<p><small>— Ungraded · A (${intervals.A} days) &nbsp; B (${intervals.B} days) &nbsp; C (${intervals.C} days). Each interval starts on the review date.</small></p>`;
   bindSummary();
   for (let f of tabs)
     click(f, () => {
@@ -310,34 +314,6 @@ ${summary()}<form class=row><input id=command placeholder="Revised #1 as A" requ
   };
   list();
   click("add", () => edit({}));
-  click("refresh", sync);
-  if (!demo)
-    click("password", () =>
-      popup(
-        "Change password",
-        field(
-          "password",
-          "New password (8 characters minimum)",
-          "",
-          "password",
-        ),
-        async ({ password }) => {
-          if (password.length < 8) throw Error("Use at least 8 characters.");
-          check(await db.auth.updateUser({ password }));
-          note("Password updated");
-        },
-      ),
-    );
-  click("notify", notifications);
-  click("excel", excel);
-  click("backup", backup);
-  if ($("#snapshots")) click("snapshots", snapshots);
-  click("restore", () => $("[type=file]").click());
-  $("[type=file]").onchange = safe(async (e) => {
-    let file = e.target.files[0];
-    e.target.value = "";
-    if (file) await restore(file);
-  });
   $("form").onsubmit = safe(() => {
     let cmd = $("#command").value.trim(),
       m = cmd.match(
@@ -1414,6 +1390,84 @@ let topicSearch = "",
   selectedDay = "",
   calendarOpen = false,
   fromTopics = false;
+function settingsPage() {
+  const group = (name, tools) =>
+    `<article><h3>${name}</h3>${tools
+      .filter(Boolean)
+      .map(
+        ([id, label, help]) =>
+          `<div class="settingRow">${btn(id, label)}<small>${help}</small></div>`,
+      )
+      .join("")}</article>`;
+  main.innerHTML = `<section class="settings"><h2>Settings</h2>
+  ${group("Account & reminders", [
+    [
+      "refresh",
+      "Sync",
+      demo
+        ? "Refresh this temporary session."
+        : "Load the latest changes from your account.",
+    ],
+    !demo && ["password", "Change password", "Update your sign-in password."],
+    [
+      "notify",
+      "Daily reminders",
+      demo
+        ? "Sign in to enable reminders."
+        : "Manage notifications on this device or download a calendar reminder.",
+    ],
+  ])}
+  ${group("Export & recovery", [
+    [
+      "excel",
+      "Export Excel",
+      "Download your tracker and review history as a spreadsheet.",
+    ],
+    ["backup", "Backup JSON", "Save a copy of all your problems and reviews."],
+    !demo && [
+      "snapshots",
+      "Auto backups",
+      "Download or restore a daily snapshot from the last 14 days.",
+    ],
+    [
+      "restore",
+      "Import / restore",
+      "Preview an Excel or JSON file. Confirming replaces matching problems.",
+    ],
+  ])}
+  <input hidden type=file accept=".json,.xlsx"></section>`;
+  click("refresh", async () => {
+    await sync();
+    note(demo ? "Demo data refreshed" : "Synced with cloud");
+  });
+  if (!demo)
+    click("password", () =>
+      popup(
+        "Change password",
+        field(
+          "password",
+          "New password (8 characters minimum)",
+          "",
+          "password",
+        ),
+        async ({ password }) => {
+          if (password.length < 8) throw Error("Use at least 8 characters.");
+          check(await db.auth.updateUser({ password }));
+          note("Password updated");
+        },
+      ),
+    );
+  click("notify", notifications);
+  click("excel", excel);
+  click("backup", backup);
+  if ($("#snapshots")) click("snapshots", snapshots);
+  click("restore", () => $("[type=file]").click());
+  $("[type=file]").onchange = safe(async (e) => {
+    let file = e.target.files[0];
+    e.target.value = "";
+    if (file) await restore(file);
+  });
+}
 function sideMenu() {
   let menu = $("#sideMenu");
   if (!menu) {
@@ -1422,10 +1476,10 @@ function sideMenu() {
     menu.id = "sideMenu";
     main.before(menu);
   }
-  menu.innerHTML = `<a href="#library" aria-label="Practice dashboard" title="Practice dashboard"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Home</a><a href="#topics" aria-label="Topic overview" title="Topic overview"><svg viewBox="0 0 24 24"><path d="M3 21V3m0 18h19M8 17v-5m5 5V5m5 12V9"/></svg>Topics</a><a href="#weekly"><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM3 10h18M8 2v6m8-6v6M7 15h4m2 0h4"/></svg>Weekly</a><a href="#blind"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M10 5q7-1 12 7l-3 4M6 7l-4 5q7 10 15 6M9 10q-2 5 5 5"/></svg>Blind</a>`;
+  menu.innerHTML = `<a href="#library" aria-label="Practice dashboard" title="Practice dashboard"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Home</a><a href="#topics" aria-label="Topic overview" title="Topic overview"><svg viewBox="0 0 24 24"><path d="M3 21V3m0 18h19M8 17v-5m5 5V5m5 12V9"/></svg>Topics</a><a href="#weekly"><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM3 10h18M8 2v6m8-6v6M7 15h4m2 0h4"/></svg>Weekly</a><a href="#blind"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M10 5q7-1 12 7l-3 4M6 7l-4 5q7 10 15 6M9 10q-2 5 5 5"/></svg>Blind</a><a href="#settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>Settings</a>`;
   menu
     .querySelector(
-      ["#topics", "#weekly", "#blind"].includes(location.hash)
+      ["#topics", "#weekly", "#blind", "#settings"].includes(location.hash)
         ? '[href="' + location.hash + '"]'
         : '[href="#library"]',
     )
@@ -1917,7 +1971,7 @@ window.addEventListener("hashchange", () => {
     window.scrollTo(0, 0);
     $(".problem h2")?.focus();
   } else if (
-    ["#topics", "#weekly", "#blind"].includes(location.hash) &&
+    ["#topics", "#weekly", "#blind", "#settings"].includes(location.hash) &&
     history.state?.libraryY == null
   )
     window.scrollTo(0, 0);

@@ -197,13 +197,40 @@ article b {
   flex: 1;
   margin: 0;
 }
-.tools button {
-  font-size: 13px;
-  padding: 9px;
+.settings {
+  max-width: 800px;
+  margin: auto;
 }
-.tools {
-  justify-content: flex-start;
-  margin-top: 32px;
+.settings article {
+  margin: 16px 0;
+  padding: 18px 24px;
+}
+.settings h3 {
+  color: var(--green);
+  margin: 0 0 8px;
+}
+.settingRow {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  align-items: center;
+  gap: 20px;
+  padding: 12px 0;
+}
+.settingRow + .settingRow {
+  border-top: 1px solid var(--line);
+}
+.settingRow button {
+  font-size: 14px;
+  padding: 10px 6px;
+}
+@media (max-width: 540px) {
+  .settings article {
+    padding: 14px;
+  }
+  .settingRow {
+    grid-template-columns: minmax(115px, 40%) 1fr;
+    gap: 12px;
+  }
 }
 pre {
   white-space: pre-wrap;
@@ -532,7 +559,9 @@ dialog select {
 }
 @media (max-width: 940px) {
   #sideMenu {
-    position: static;
+    position: sticky;
+    top: 0;
+    background: #0a0d10;
     display: flex;
     width: 89%;
     max-width: 1100px;
@@ -820,15 +849,17 @@ dialog select {
   display: block;
   margin-top: 16px;
 }
-@media (max-width: 540px) {
+@media (max-width: 660px) {
   #sideMenu {
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    width: 96%;
     gap: 3px;
   }
   #sideMenu a {
     display: grid;
     min-width: 0;
-    padding: 6px 10px;
+    padding: 7px 1px;
     gap: 4px;
     font-size: 12px;
   }
