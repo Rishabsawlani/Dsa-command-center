@@ -1,14 +1,20 @@
 # DSA Command Center
 
-**[Open the live app ↗](https://dsa-command-center-rs.vercel.app/)** · [Topics](https://dsa-command-center-rs.vercel.app/#topics) · [Weekly report](https://dsa-command-center-rs.vercel.app/#weekly) · [Blind practice](https://dsa-command-center-rs.vercel.app/#blind)
+**[Open the live app](https://dsa-command-center-rs.vercel.app/) · [Try the demo](https://dsa-command-center-rs.vercel.app/?demo=1)**
 
-Track LeetCode and GeeksforGeeks problems, decide what to review today, and see which topics you can solve independently. The app works on desktop and mobile. Scheduling, commands and analytics run without a paid AI API.
+A practice tracker for LeetCode and GeeksforGeeks. Record your first attempt, revisit problems on a schedule, and see which topics you can solve independently.
 
-**Try it without an account.** Open the live app and select **Try demo**. The demo uses temporary sample problems. Sign up and confirm your email to save your own practice across devices.
+| Start here | What you can do |
+| --- | --- |
+| [Try the demo](https://dsa-command-center-rs.vercel.app/?demo=1) | Explore six sample problems without an account. Reload to reset the session. |
+| [Open your tracker](https://dsa-command-center-rs.vercel.app/) | Sign in or create an account and confirm your email to sync across devices. |
+| [Developer guide](docs/development.md) | Build locally, run the tests and review deployment requirements. |
 
-[![Demo dashboard showing the streak, daily goal and recommended problems with Review buttons](docs/dashboard.png)](https://dsa-command-center-rs.vercel.app/)
+[![Sample dashboard with today's plan and the problem library](docs/dashboard.png)](https://dsa-command-center-rs.vercel.app/?demo=1)
 
-## Your first practice session
+**Already signed in?** Open [Settings](https://dsa-command-center-rs.vercel.app/#settings) → **Try demo** to explore in a separate tab. The demo link runs without connecting to your cloud account. On the sign-in page, **Try demo** opens sample data in the current tab.
+
+## Getting started
 
 1. **Add a problem.** Choose LeetCode and enter its number, or select GeeksforGeeks and optionally paste the problem URL. Record the title, difficulty, first attempt date, whether you solved it independently, and any notes. Dates use **DD-MM-YYYY**.
 2. **Find it again.** Search by title or number. Select the problem name to open its timeline, or use the external link to practise. The app matches known LeetCode numbers and selected GFG titles. Unmatched entries get a search link. GFG articles are labelled because they may reveal solutions.
@@ -26,7 +32,7 @@ Each saved review replaces the current grade and sets a new due date from the **
 
 **Outcome and mastery are separate.** A is solved, C is failed, and B asks whether you ultimately solved it. A solved B counts in the review success rate. Only A earns mastery credit.
 
-### Today's plan and Due
+### Today’s plan and Due
 
 Set a daily goal of **1–5 distinct problems** in Today's plan. The default is three. The browser remembers your goal. Reviewing one problem twice counts once toward it.
 
@@ -64,6 +70,8 @@ Type a command on Home and press **Run**. Add and review commands open a form fo
 
 ## Progress and practice tools
 
+Open these pages from the sidebar on desktop or the top navigation on mobile. The scheduling and analytics run locally without a paid AI API.
+
 - **Streak and activity.** A new problem or any review, including a failed one, counts toward the local calendar day. Select a date in the 30-week activity grid to see each attempt. Browse earlier weeks or jump back to today.
 - **Analytics.** Compare monthly additions and reviews, current and best streaks, difficulty and grade distributions, first-attempt independence, outcomes and frequently failed problems.
 - **[Topics](https://dsa-command-center-rs.vercel.app/#topics).** Explore data structures and approaches, review counts, success and failure rates, and revised or unrevised problems. A problem can belong to several topics, so totals overlap. Classification uses a local LeetCode tag catalogue and title matches.
@@ -88,7 +96,7 @@ B and C earn no points themselves. An earlier A can still earn consistency point
 
 ## Reminders, sync and recovery
 
-Open [Settings](https://dsa-command-center-rs.vercel.app/#settings) from the navigation bar for password changes, reminders, sync, exports and recovery.
+Open [Settings](https://dsa-command-center-rs.vercel.app/#settings) from the navigation bar for password changes, reminders, sync, exports, recovery and demo access.
 
 **[Daily reminders](https://dsa-command-center-rs.vercel.app/#reminders)** run around 08:30 IST (03:00 UTC) when reviews are due. Enable notifications on each device and allow browser permission. Reminders can continue after sign-out until disabled. On iPhone, open the app from the Home Screen. The downloadable calendar alternative repeats daily, even when nothing is due.
 
@@ -102,38 +110,3 @@ Open [Settings](https://dsa-command-center-rs.vercel.app/#settings) from the nav
 | Auto backups | Download or restore a daily cloud snapshot. The database keeps 14 UTC dates of nonempty snapshots, scheduled at 00:15 UTC. |
 
 **Before restoring**, download a JSON backup. Bulk imports cannot be undone. The exported workbook contains a hidden **Problems** sheet for restoration. Editing the visible **DSA Tracker** sheet alone will not update that restoration data. Keep original workbooks if you need their exact formatting.
-
-## Development
-
-The frontend uses JavaScript, CSS, esbuild and ExcelJS. Supabase provides authentication, PostgreSQL storage and owner-specific row-level security. Vercel serves the web app and runs the scheduled Web Push endpoint.
-
-### Run locally
-
-Use Node.js 24 or newer, npm and Python 3. Run these commands from the repository root.
-
-```sh
-npm ci
-npm run build
-python3 -m http.server 8021 --bind 127.0.0.1 --directory public
-```
-
-Open [localhost](http://127.0.0.1:8021) and choose **Try demo** for temporary records. The static server serves the frontend only. Rebuild after editing the JavaScript.
-
-### Tests
-
-With the local server running, use a second terminal. Browser tests expect Chromium at `/usr/bin/chromium`.
-
-```sh
-node --test practice.test.cjs topics.test.cjs insights.test.cjs
-node test.cjs http://127.0.0.1:8021
-```
-
-For mocked backup and push tests, serve the same build on port 8022 and run `node snapshots.test.cjs` in another terminal.
-
-### Hosting and data boundaries
-
-- [Vercel configuration](vercel.json) builds `public/` and schedules [the reminder handler](api/remind.js). Keep `CRON_SECRET` and `VAPID_PRIVATE` in production environment variables. Rotation requires the matching database digest and public push key.
-- The checked-in client configuration points to the hosted Supabase project. For an independent deployment, configure your own project, auth redirects, allowed connections in the content security policy, push keys and reminder origin.
-- The SQL files document changes to an existing database. A fresh deployment also needs the base problems table and owner policies. The original verified import was a one-time operation. [Record changes](changes.sql) check the previously read row, and [snapshots](snapshots.sql) use a scheduled database job.
-- [Scheduling](practice.cjs), [topic grouping](topics.cjs), [reports and mastery](insights.cjs) and [legacy workbook parsing](tracker.cjs) are separate modules. The [LeetCode link index](slugs.json) and [topic catalogue](catalog.json) are local snapshots.
-- Keep private keys, credentials, personal workbooks and account exports out of Git.

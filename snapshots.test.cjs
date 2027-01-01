@@ -82,6 +82,26 @@ const assert = require("node:assert/strict");
     await p.fill("[name=password]", "sample-test");
     await p.click("form .cta");
     await p.click('#sideMenu a[href="#settings"]');
+    const external = [];
+    p.context().on("request", (req) => {
+      if (new URL(req.url()).hostname !== "127.0.0.1")
+        external.push(new URL(req.url()).hostname);
+    });
+    const [demo] = await Promise.all([
+      p.context().waitForEvent("page"),
+      p.click(".demoLink"),
+    ]);
+    await demo.waitForSelector("#add");
+    assert.equal(await demo.locator(".item").count(), 6);
+    await demo.fill("#command", "Add #42 Trapping Rain Water hard");
+    await demo.press("#command", "Enter");
+    await demo.click("dialog .cta");
+    assert.equal(await demo.locator(".item").count(), 7);
+    await demo.reload();
+    await demo.waitForSelector("#add");
+    assert.equal(await demo.locator(".item").count(), 6);
+    assert.deepEqual(external, []);
+    await demo.close();
     await p.click("#refresh");
     await p.click("#password");
     await p.click("#close");

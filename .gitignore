@@ -1,6 +1,9 @@
 node_modules/
 public/app.js
 .env*
+.vercel/
 
-
+# Personal tracker downloads
 *.xlsx
+DSA-*.json
+DSA-*.ics

@@ -6,7 +6,8 @@ import parseMaster from "./tracker.cjs";
 import { createClient } from "@supabase/supabase-js";
 import Excel from "exceljs";
 import config from "./config.json";
-const db = createClient(config.url, config.key),
+const demoOnly = new URLSearchParams(location.search).get("demo") === "1";
+const db = demoOnly ? null : createClient(config.url, config.key),
   $ = (s) => document.querySelector(s),
   main = $("main"),
   nav = $("nav"),
@@ -111,28 +112,7 @@ function login(create = false) {
 <button class=cta>${create ? "Create account" : "Sign in"} &nbsp; →</button>
 <p style="text-align:center">${create ? "Already registered?" : "New here?"}</p><button type=button id=switch class=link>${create ? "Sign in" : "Create account"}</button></form></section>`;
   click("switch", () => login(!create));
-  click("demo", () => {
-    demo = true;
-    rows = [
-      "Two Sum",
-      "Longest Palindromic Substring",
-      "Merge k Sorted Lists",
-      "Climbing Stairs",
-      "Course Schedule",
-      "Word Break",
-    ].map((title, i) => ({
-      lc_number: [1, 5, 23, 70, 207, 139][i],
-      title,
-      difficulty: ["Easy", "Medium", "Hard"][i % 3],
-      category: "ABC"[i % 3],
-      first_attempt: shift(day(), -10 + i),
-      due_date: shift(day(), i - 1),
-      solved_independently: i % 3 === 0,
-      revisions: [],
-      legacy: {},
-    }));
-    draw();
-  });
+  click("demo", startDemo);
   $("form").onsubmit = safe(async (e) => {
     let args = Object.fromEntries(new FormData(e.target));
     const data = check(
@@ -150,6 +130,28 @@ function login(create = false) {
     } else await start(data.user);
   });
 }
+function startDemo() {
+  demo = true;
+  rows = [
+    "Two Sum",
+    "Longest Palindromic Substring",
+    "Merge k Sorted Lists",
+    "Climbing Stairs",
+    "Course Schedule",
+    "Word Break",
+  ].map((title, i) => ({
+    lc_number: [1, 5, 23, 70, 207, 139][i],
+    title,
+    difficulty: ["Easy", "Medium", "Hard"][i % 3],
+    category: "ABC"[i % 3],
+    first_attempt: shift(day(), -10 + i),
+    due_date: shift(day(), i - 1),
+    solved_independently: i % 3 === 0,
+    revisions: [],
+    legacy: {},
+  }));
+  draw();
+}
 async function start(u) {
   user = u;
   demo = false;
@@ -157,7 +159,7 @@ async function start(u) {
   modal.close();
   await sync();
 }
-db.auth.onAuthStateChange((event, session) => {
+db?.auth.onAuthStateChange((event, session) => {
   if (user && (!session || session.user.id !== user.id)) {
     user = null;
     rows = [];
@@ -246,6 +248,7 @@ function draw() {
     btn("exit", demo ? "Exit demo" : "Sign out", "link");
   if (changes.length) click("undo", undo);
   click("exit", async () => {
+    if (demoOnly) return location.replace("/");
     if (!demo) check(await db.auth.signOut({ scope: "local" }));
     user = null;
     demo = false;
@@ -1435,6 +1438,7 @@ function settingsPage() {
       "Preview an Excel or JSON file. Confirming replaces matching problems.",
     ],
   ])}
+  ${demo ? "" : '<article><h3>Explore the app</h3><div class="settingRow"><a class="demoLink" href="/?demo=1" target="_blank" rel="noopener noreferrer">Try demo ↗</a><small>Open sample problems in a new tab. Changes stay separate from your account.</small></div></article>'}
   <input hidden type=file accept=".json,.xlsx"></section>`;
   click("refresh", async () => {
     await sync();
@@ -1856,6 +1860,7 @@ async function snapshots() {
 }
 
 safe(async () => {
+  if (demoOnly) return startDemo();
   let session = check(await db.auth.getSession()).session;
   if (session) await start(session.user);
   else login();

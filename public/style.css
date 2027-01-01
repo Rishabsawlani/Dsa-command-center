@@ -219,6 +219,19 @@ article b {
 .settingRow + .settingRow {
   border-top: 1px solid var(--line);
 }
+.demoLink {
+  display: block;
+  color: var(--green);
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  text-decoration: none;
+  font-weight: 600;
+}
+.demoLink:hover {
+  background: #1b281f;
+}
+.settingRow .demoLink,
 .settingRow button {
   font-size: 14px;
   padding: 10px 6px;
