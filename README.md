@@ -1,6 +1,6 @@
 # DSA Command Center
 
-**[Open the live app](https://dsa-command-center-rs.vercel.app/) · [Try the demo](https://dsa-command-center-rs.vercel.app/?demo=1)**
+**[Open the live app](https://dsa-command-center-rs.vercel.app/) · [Try the demo](https://dsa-command-center-rs.vercel.app/?demo=1) · [Screenshots](#screenshots)**
 
 A practice tracker for LeetCode and GeeksforGeeks. Record your first attempt, revisit problems on a schedule, and see which topics you can solve independently.
 
@@ -13,6 +13,56 @@ A practice tracker for LeetCode and GeeksforGeeks. Record your first attempt, re
 [![Sample dashboard with today's plan and the problem library](docs/dashboard.png)](https://dsa-command-center-rs.vercel.app/?demo=1)
 
 **Already signed in?** Open [Settings](https://dsa-command-center-rs.vercel.app/#settings) → **Try demo** to explore in a separate tab. The demo link runs without connecting to your cloud account. On the sign-in page, **Try demo** opens sample data in the current tab.
+
+## Screenshots
+
+These screenshots show the live app with **synthetic practice history** imported into a temporary demo session. The [public demo](https://dsa-command-center-rs.vercel.app/?demo=1) starts with six problems. The examples below use 98 problems and 299 reviews to show how the reports work over time.
+
+### Activity over 30 weeks
+
+Select a day to see exactly which problems you attempted and how each review went. The selected day below includes two successful reviews and one failed attempt.
+
+![Interactive 30-week heatmap with a selected day and its three review outcomes](docs/activity.png)
+
+### Practice analytics
+
+Compare new problems with repeat reviews across six months. The list beneath the chart highlights problems with the most failed attempts.
+
+![Analytics showing review success, streaks, monthly practice and the five most frequently failed problems](docs/analytics.png)
+
+### Topic mastery
+
+A topic can have a high review success rate while many of its problems remain unrevised. The mastery bar and coverage counts show both sides of that gap.
+
+![Topic cards showing mastery, review coverage and outcomes for arrays, hash tables, strings, trees and stacks](docs/topics.png)
+
+### Weekly report
+
+The example week had 16 reviews across six active days. The previous week had 11 reviews across four days. The report also tracks grade changes and time spent on timed attempts.
+
+![Weekly comparison of reviews, solved and failed attempts, active days, grade changes and timed practice](docs/weekly.png)
+
+<details>
+<summary><strong>Mistake analysis and individual problem history</strong></summary>
+
+Expand a mistake type to find the problems behind it. Open a problem to follow its grade changes and see when it comes up again.
+
+![Weekly mistake analysis with three implementation errors expanded](docs/mistakes.png)
+
+![Problem timeline showing the first attempt, a failed review and later successful attempts](docs/history.png)
+
+</details>
+
+<details>
+<summary><strong>Blind practice and mobile dashboard</strong></summary>
+
+Blind practice hides earlier results until you finish. On mobile, the navigation bar keeps the plan, topic reports and settings within reach.
+
+![Blind practice showing a problem link and optional stopwatch](docs/blind.png)
+
+<img src="docs/mobile.png" alt="Mobile dashboard showing a four-day streak and a completed daily goal" width="360">
+
+</details>
 
 ## Getting started
 
