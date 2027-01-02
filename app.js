@@ -469,13 +469,17 @@ const grade = (g, label = "Grade") =>
 async function save(r, old) {
   if (r.first_attempt > day())
     throw Error("First attempt must be today or earlier.");
+  if (!r.title.trim()) throw Error("Enter a problem title.");
+  if (!Number.isInteger(r.lc_number) || r.lc_number < 1)
+    throw Error("Enter a positive whole number for the problem.");
+  // A refresh can replace every JS object while a form is open. Only
+  // additions and renumbering need a uniqueness check. Keep the original
+  // snapshot for the server's optimistic concurrency check.
   if (
-    !r.title.trim() ||
-    !Number.isInteger(r.lc_number) ||
-    r.lc_number < 1 ||
-    rows.some((x) => x !== old && x.lc_number === r.lc_number)
+    old?.lc_number !== r.lc_number &&
+    rows.some((x) => x.lc_number === r.lc_number)
   )
-    throw Error("Use a unique positive number and a title.");
+    throw Error("This problem number is already in your library.");
   await change(
     old || null,
     old ? { ...old, ...r } : r,
@@ -1905,7 +1909,7 @@ function setupDates(form) {
     picker.required = false;
     picker.tabIndex = -1;
     picker.style.cssText =
-      "position:absolute;opacity:0;width:1px;height:1px;pointer-events:none";
+      "position:absolute;right:16px;bottom:32px;opacity:0;width:1px;height:1px;padding:0;margin:0;border:0;pointer-events:none";
     input.type = "text";
     input.dataset.date = "";
     input.placeholder = "DD-MM-YYYY";
@@ -1927,7 +1931,7 @@ function setupDates(form) {
       "Choose " + input.parentElement.textContent,
     );
     button.style.cssText =
-      "position:absolute;right:4px;bottom:4px;width:auto;margin:0;padding:6px;background:transparent;border:none";
+      "position:absolute;right:4px;bottom:20px;width:auto;margin:0;padding:6px;background:transparent;border:none";
     input.parentElement.style.position = "relative";
     input.style.paddingRight = "44px";
     input.after(picker, button);

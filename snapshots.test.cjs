@@ -10,10 +10,11 @@ const assert = require("node:assert/strict");
     const p = await browser.newPage({ viewport: { width: 375, height: 850 } });
     p.setDefaultTimeout(6000);
     const sample = {
-      lc_number: 42,
-      title: "Test record",
+      id: "test-record",
+      lc_number: 198,
+      title: "House Robber",
       category: null,
-      difficulty: "Hard",
+      difficulty: "Medium",
       legacy: {},
       revisions: [],
       first_attempt: "2025-01-01",
@@ -21,6 +22,15 @@ const assert = require("node:assert/strict");
       solved_independently: false,
     };
     const changes = [];
+    let release, waiting;
+    const pending = new Promise((resolve) => {
+      waiting = resolve;
+    });
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    let delay = false;
+    let record = sample;
     await p.route("**/*", (route) => {
       const req = route.request(),
         url = new URL(req.url());
@@ -38,6 +48,12 @@ const assert = require("node:assert/strict");
           expires_in: 3600,
           user: { id: "test-owner", email: "test@example.invalid" },
         });
+      if (url.pathname === "/rest/v1/rpc/dsa_change") {
+        const { expected, replacement } = req.postDataJSON();
+        assert.deepEqual(expected, record);
+        record = replacement;
+        return send([record]);
+      }
       if (req.method() !== "GET")
         changes.push(req.method() + " " + url.pathname);
       if (url.pathname === "/rest/v1/dsa_snapshots")
@@ -47,7 +63,14 @@ const assert = require("node:assert/strict");
             : [{ saved_on: "2025-01-01", total: 1 }],
         );
       if (url.pathname === "/rest/v1/dsa_push") return send([]);
-      if (url.pathname === "/rest/v1/problems") return send([sample]);
+      if (url.pathname === "/rest/v1/problems") {
+        if (delay) {
+          delay = false;
+          waiting();
+          return gate.then(() => send([record]));
+        }
+        return send([record]);
+      }
       return route.abort();
     });
     await p.addInitScript(() => {
@@ -80,7 +103,49 @@ const assert = require("node:assert/strict");
     await p.goto("http://127.0.0.1:8022");
     await p.fill("[name=email]", "test@example.invalid");
     await p.fill("[name=password]", "sample-test");
+    await p.clock.setFixedTime(new Date("2027-01-02T12:00:00"));
     await p.click("form .cta");
+    await p.waitForSelector("#r0");
+    const original = await p.$("#r0");
+    delay = true;
+    await p.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await pending;
+    await p.click("#r0");
+    await p.selectOption("[name=category]", "B");
+    await p.selectOption("[name=outcome]", "failed");
+    await p.selectOption("[name=mistake]", "Approach or logic");
+    await p.fill("[name=notes]", "One mistake");
+    release();
+    await original.waitForElementState("hidden");
+    assert.ok(
+      await p
+        .locator("dialog")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
+    await p.click("dialog .cta");
+    await p.waitForFunction(
+      () =>
+        !document.querySelector("dialog").open ||
+        document.querySelector("dialog output").textContent,
+    );
+    assert.equal(await p.locator("dialog output").textContent(), "");
+    assert.equal(record.revisions.length, 1);
+    assert.equal(record.revisions[0].failed, true);
+    assert.equal(record.revisions[0].notes, "One mistake");
+    assert.equal(record.category, "B");
+    assert.equal(record.due_date, "2027-01-12");
+    assert.ok(
+      await p
+        .locator("dialog")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    );
+    await p.click("#add");
+    await p.fill("[name=lc_number]", "198");
+    await p.fill("[name=title]", "House Robber");
+    await p.click("dialog .cta");
+    assert.match(await p.innerText("dialog output"), /already in your library/);
+    await p.click("#close");
+    console.log("House Robber review during sync passed");
     await p.click('#sideMenu a[href="#settings"]');
     const external = [];
     p.context().on("request", (req) => {
