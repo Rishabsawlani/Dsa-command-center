@@ -1,6 +1,6 @@
 import { week, mastery, reasons, gradeHistory } from "./insights.cjs";
 import { groupTopics, summarize } from "./topics.cjs";
-import { plan, streak } from "./practice.cjs";
+import { plan, streak, intervals, reviewDays } from "./practice.cjs";
 import slugs from "./slugs.json";
 import parseMaster from "./tracker.cjs";
 import { createClient } from "@supabase/supabase-js";
@@ -35,8 +35,7 @@ const shift = (s, n) => {
   d.setDate(d.getDate() + n);
   return day(d);
 };
-const intervals = { A: 30, B: 10, C: 7 };
-const next = (date, grade) => shift(date, intervals[grade]);
+const next = (date, grade, prior) => shift(date, reviewDays(grade, prior));
 const due = (r) => r.due_date && r.due_date <= day();
 const check = (r) => {
   if (r.error) throw r.error;
@@ -304,7 +303,7 @@ ${summary()}<form class=row><input id=command placeholder="Revised #1 as A" requ
 
 <div class=row style="margin-top:24px"><h3>Problem library</h3><nav>${tabs.map((v) => btn(v, tabLabel(v), filter === v ? "cta" : "")).join("")}</nav></div>
 <input id=search placeholder="Search by title or number" value="${esc(query)}"><section id=list></section>
-<p><small>— Ungraded · A (${intervals.A} days) &nbsp; B (${intervals.B} days) &nbsp; C (${intervals.C} days). Each interval starts on the review date.</small></p>`;
+<p><small>— Ungraded · A (${intervals.A} days, +15 per consecutive A) &nbsp; B (${intervals.B} days) &nbsp; C (${intervals.C} days). Each interval starts on the review date.</small></p>`;
   bindSummary();
   for (let f of tabs)
     click(f, () => {
@@ -602,6 +601,8 @@ function edit(r) {
     });
 }
 function review(r, g, blind = null) {
+  const prior = gradeHistory(r, attempts(r));
+  const schedule = (date, grade) => next(date, grade, prior);
   popup(
     r.legacy["LeetCode #"] === "N/A"
       ? "Review · GFG"
@@ -648,7 +649,7 @@ function review(r, g, blind = null) {
           ...r,
           category: f.category,
           revisions: [...r.revisions, f],
-          due_date: next(f.date, f.category),
+          due_date: schedule(f.date, f.category),
         },
         r,
       );
@@ -684,7 +685,7 @@ function review(r, g, blind = null) {
         : "Grade " +
           rating.value +
           " · Next review · " +
-          displayDate(next(iso, rating.value));
+          displayDate(schedule(iso, rating.value));
   };
   $("dialog form").oninput = $("dialog form").onchange = preview;
   preview();
@@ -1303,7 +1304,7 @@ function summary() {
  <details class="daily" ${planOpen ? "open" : ""}><summary>Today’s plan <span>${done} / ${target} reviewed</span></summary>
  <div class="row"><label>Daily goal <select id="goal">${[1, 2, 3, 4, 5].map((n) => `<option ${n === target ? "selected" : ""}>${n}</option>`).join("")}</select></label><small>Counts distinct problems reviewed today</small></div>
  ${picks.map(({ r, reason, date }) => `<div class="pick"><div><a href="#problem/${r.lc_number}">${esc(displayTitle(r))}</a><br><small>${reason} · ${displayDate(date)}</small> ${leetcode(r)}</div>${btn("pick" + r.lc_number, "Review")}</div>`).join("") || "<p>" + (done >= target ? "Goal reached. Your next plan starts tomorrow." : "No more eligible problems today.") + "</p>"}
- <details><summary>Why these problems?</summary><p>Unrevised problems come first, oldest attempt first. Next come B and C together, then A in Hard, Medium, Easy order. Within each group, earlier due dates or last reviews come first. We skip future deadlines, today’s practice and graded reviews still inside their 30/10/7-day interval. Saving a review updates its grade and deadline.</p></details></details>`;
+ <details><summary>Why these problems?</summary><p>Unrevised problems come first, oldest attempt first. Next come B and C together, then A in Hard, Medium, Easy order. Within each group, earlier due dates or last reviews come first. We skip future deadlines, today’s practice and graded problems still inside their review interval. Consecutive A reviews schedule the next attempt in 30, 45, 60, 75 days and so on. B (10 days) or C (7 days) resets the A streak for that problem.</p></details></details>`;
 }
 function bindSummary() {
   bindCalendar();

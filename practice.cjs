@@ -1,3 +1,18 @@
+const { gradeHistory } = require("./insights.cjs");
+const intervals = { A: 30, B: 10, C: 7 };
+
+// Prior reviews are chronological and exclude the attempt being scheduled.
+function reviewDays(grade, prior = []) {
+  let days = intervals[grade];
+  if (grade === "A") {
+    for (let i = prior.length - 1; i >= 0; i--) {
+      if (prior[i].category !== "A" || prior[i].failed) break;
+      days += 15;
+    }
+  }
+  return days;
+}
+
 // Dates are local calendar days. ISO strings compare chronologically.
 function streak(rows, today, shift) {
   const days = new Set(
@@ -33,7 +48,12 @@ function plan(rows, today, goal, attempts, next) {
       continue;
     const date = last?.date || r.first_attempt;
     if (!date && !r.due_date) continue;
-    if (!r.due_date && last && r.category && next(date, r.category) > today)
+    if (
+      !r.due_date &&
+      last &&
+      r.category &&
+      next(date, r.category, gradeHistory(r, events).slice(0, -1)) > today
+    )
       continue;
     const rank = !last
       ? 0
@@ -62,4 +82,4 @@ function plan(rows, today, goal, attempts, next) {
   );
   return { done, picks: candidates.slice(0, Math.max(0, goal - done)) };
 }
-module.exports = { plan, streak };
+module.exports = { plan, streak, intervals, reviewDays };

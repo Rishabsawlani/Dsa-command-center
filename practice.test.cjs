@@ -89,3 +89,36 @@ assert.deepEqual(
   ordered.picks.map((p) => p.r.lc_number),
   [5, 3, 4, 2, 1, 0],
 );
+
+const { reviewDays } = require("./practice.cjs");
+const { gradeHistory } = require("./insights.cjs");
+const history = (grades) => [...grades].map((category) => ({ category }));
+assert.deepEqual(
+  [0, 1, 2, 3, 4, 5].map((n) => reviewDays("A", history("A".repeat(n)))),
+  [30, 45, 60, 75, 90, 105],
+);
+assert.equal(reviewDays("B", history("AAA")), 10);
+assert.equal(reviewDays("C", history("AAA")), 7);
+assert.equal(reviewDays("A", history("AAB")), 30);
+assert.equal(reviewDays("A", history("AACA")), 45);
+assert.equal(reviewDays("A", gradeHistory({ category: "A" }, [{}, {}])), 45);
+assert.equal(reviewDays("A", gradeHistory({ category: "A" }, [])), 30);
+const unscheduled = {
+  category: "A",
+  revisions: [
+    { date: "2026-01-01", category: "A" },
+    { date: "2026-01-31", category: "A" },
+  ],
+};
+const picks = (date) =>
+  plan(
+    [unscheduled],
+    date,
+    1,
+    (r) => r.revisions,
+    (d, g, prior) => shift(d, reviewDays(g, prior)),
+  ).picks.length;
+assert.equal(picks("2026-03-16"), 0);
+assert.equal(picks("2026-03-17"), 1);
+unscheduled.due_date = "2026-03-02";
+assert.equal(picks("2026-03-02"), 1);

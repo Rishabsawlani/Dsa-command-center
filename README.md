@@ -74,9 +74,11 @@ Blind practice hides earlier results until you finish. On mobile, the navigation
 
 | Grade | How the attempt went | Next review |
 | --- | --- | --- |
-| **A** | You independently implemented a fully correct solution. | 30 days |
+| **A** | You independently implemented a fully correct solution. | 30 days, then +15 days per consecutive A |
 | **B** | You knew the approach but had implementation issues. | 10 days |
 | **C** | The approach was incomplete or you could barely implement it. | 7 days |
+
+**Each problem has its own A streak.** The first A schedules a review in 30 days, the second in 45, the third in 60, and the fourth in 75. Each further A adds 15 days. A B or C resets the streak, even if the B was ultimately solved.
 
 Each saved review replaces the current grade and sets a new due date from the **review date**. For example, a C problem reviewed as A on 05-01-2027 moves to A and becomes due on 04-02-2027. If a later attempt drops to C, the next interval returns to seven days.
 

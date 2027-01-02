@@ -181,6 +181,11 @@ const { chromium } = require("playwright"),
       assert.match(await p.innerText("#list"), /1 reviews/);
       let failures = 0;
       for (const [grade, days] of [
+        ["A", 45],
+        ["A", 60],
+        ["A", 75],
+        ["A", 90],
+        ["B", 10],
         ["A", 30],
         ["B", 10],
         ["B", 10],
