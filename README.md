@@ -78,9 +78,17 @@ Blind practice hides earlier results until you finish. On mobile, the navigation
 | **B** | You knew the approach but had implementation issues. | 10 days |
 | **C** | The approach was incomplete or you could barely implement it. | 7 days |
 
-**Each problem has its own A streak.** The first A schedules a review in 30 days, the second in 45, the third in 60, and the fourth in 75. Each further A adds 15 days. A B or C resets the streak, even if the B was ultimately solved.
+### Spaced revision for consecutive A grades
 
-Each saved review replaces the current grade and sets a new due date from the **review date**. For example, a C problem reviewed as A on 05-01-2027 moves to A and becomes due on 04-02-2027. If a later attempt drops to C, the next interval returns to seven days.
+Each problem has its own streak. The first A schedules the next review in **30 days**. Every consecutive A adds **15 days** to the interval, with no cap. Each interval starts on the date you actually reviewed the problem.
+
+| Grades in order for one problem | Days until the next review after each grade |
+| --- | --- |
+| A → A → A → A → A | 30 → 45 → 60 → 75 → 90 |
+| A → A → A → B → A | 30 → 45 → 60 → 10 → 30 |
+| A → A → A → C → A | 30 → 45 → 60 → 7 → 30 |
+
+**B always schedules 10 days and C always schedules 7 days.** Either grade resets the A streak, even if you ultimately solved a B attempt. The next A starts again at 30 days.
 
 **Outcome and mastery are separate.** A is solved, C is failed, and B asks whether you ultimately solved it. A solved B counts in the review success rate. Only A earns mastery credit.
 
